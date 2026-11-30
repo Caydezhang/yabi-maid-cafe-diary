@@ -107,12 +107,14 @@ window.GAME_STORIES = {
         "speaking": 0,
         "choices": [
           {
-            "label": "“行，这九十天我来扛，店不关。”",
-            "nextLine": 10
+            "label": "“行，这九十天我来扛，店不关。”（真昼/琥珀 好感 +5）",
+            "nextLine": 10,
+            "affection": { "mahiru": 5, "kohaku": 5 }
           },
           {
-            "label": "“B1 舞台留着，跨年那天照常开演。”",
-            "nextLine": 10
+            "label": "“B1 舞台留着，跨年那天照常开演。”（零音/千禧 好感 +5）",
+            "nextLine": 10,
+            "affection": { "reine": 6, "millie": 4 }
           }
         ],
         "text": "陆沉把那几页纸翻了一遍，从上衣口袋摸出笔。\n“就这些？那把签字页翻出来吧。”",

@@ -34,6 +34,11 @@ window.GAME_DATA = {
       fatigue: 15,
       stress: 68,
       bond: 20,
+      affection: 20,
+      prefMorning: "m_charm",
+      prefAfternoon: "a_cp",
+      morningTask: "m_charm",
+      afternoonTask: "a_cp",
       capUnlocked: false,
       onDuty: true,
       forcedRest: false
@@ -55,6 +60,11 @@ window.GAME_DATA = {
       fatigue: 10,
       stress: 30,
       bond: 15,
+      affection: 15,
+      prefMorning: "m_stage",
+      prefAfternoon: "a_cp",
+      morningTask: "m_stage",
+      afternoonTask: "a_cp",
       capUnlocked: false,
       onDuty: true,
       forcedRest: false
@@ -76,6 +86,11 @@ window.GAME_DATA = {
       fatigue: 20,
       stress: 15,
       bond: 25,
+      affection: 25,
+      prefMorning: "m_food",
+      prefAfternoon: "a_food",
+      morningTask: "m_food",
+      afternoonTask: "a_food",
       capUnlocked: false,
       onDuty: true,
       forcedRest: false
@@ -97,6 +112,11 @@ window.GAME_DATA = {
       fatigue: 10,
       stress: 25,
       bond: 20,
+      affection: 20,
+      prefMorning: "m_craft",
+      prefAfternoon: "a_food",
+      morningTask: "m_craft",
+      afternoonTask: "a_food",
       capUnlocked: false,
       onDuty: true,
       forcedRest: false
@@ -115,21 +135,21 @@ window.GAME_DATA = {
 
   tutorialSteps: {
     1: {
-      step: "引导 1 / 6 · 早会排班",
-      title: "点真昼右上角设为【休假】，或直接点确认出勤",
-      detail: "• 🔵 疲劳：干活和演出累积（每晚睡觉自然回体 20%）；🌸 压力：拍切与熬夜累积。\n• 设为【★休假】的店员当天双状态清零；次日默认自动恢复出勤。\n• 出勤人数影响客容量（4人 108% / 3人 98% / 2人 82% / 1人 55%）；状态达到 80% 会降效，达到 90%/95% 次日强制病休并赔付 ¥2,500。",
+      step: "引导 1 / 6 · 早会排班与分工",
+      title: "给每位妹妹分别定制【上午培训】和【下午岗位】，再点确认",
+      detail: "• 卡片内可直接给每位出勤店员单独分配上午练什么、下午站哪一楼（也可一键按专长推荐排班）。\n• 设为【★休假】的店员当天双状态清零；次日自动恢复出勤。\n• 出勤人数决定客容（4人 108% / 3人 98% / 2人 82% / 1人 55%）；按专长安排额外涨好感。",
       highlightSelector: "#btn-confirm-roster"
     },
     2: {
-      step: "引导 2 / 6 · ① 上午备场",
-      title: "选一项上午备场安排（选 A 可触发专属 CG）",
-      detail: "• 开门前用来提升【美食 / 饭撒 / 唱跳 / 社媒】四项能力。\n• 每个人擅长方向不同，搭档备场还会触发对应的日常剧情。",
+      step: "引导 2 / 6 · ① 上午备场巡场",
+      title: "查看各人培训成果，挑一位妹妹去搭把手（涨好感）",
+      detail: "• 上午各人已按你早会定好的分工独立训练并涨属性。\n• 巡场选一位店员互动可额外提升她的【♥ 好感度】并缓解疲劳/压力，选完自动进入午市。",
       highlightSelector: ".op-list"
     },
     3: {
-      step: "引导 3 / 6 · ② 下午营业",
-      title: "选下午重心：1F 稳赚餐食，或 2F 高收益拍切",
-      detail: "• 1F 点餐：看美食力，收入稳健，压力仅微涨 4%。\n• 2F 拍切：看饭撒力，来钱最快，但连轴假笑营业会攒 34% 压力。",
+      step: "引导 3 / 6 · ② 下午营业巡场",
+      title: "查看各岗位营收拆解，选一位妹妹去支援（涨好感）",
+      detail: "• 1F 餐食看各人美食力（稳健、压力 +4%），2F 拍切看各人饭撒力（高收益、压力 +34%）。\n• 选一位店员去帮忙盯场，涨好感并减压，随后进入晚间 B1 演出。",
       highlightSelector: ".op-list"
     },
     4: {
@@ -140,14 +160,14 @@ window.GAME_DATA = {
     },
     5: {
       step: "引导 5 / 6 · ④ 打烊后",
-      title: "选宣发给明天拉客，或点 ★ 留店减压看真昼 CG",
-      detail: "• 宣发选项：发小红书次日 +28%（微减压）；熬夜剪视频次日 +40%（压力 +8%）。\n• ★ 留店选项：打烊后独处谈心，全员大降 45% 压力并解锁 CG，但今晚不发宣发（次日无流量倍率）。",
+      title: "选宣发给明天拉客，或点 ★ 留店减压涨好感看 CG",
+      detail: "• 宣发选项：发小红书次日 +28%（微减压）；熬夜剪视频次日 +40%（压力 +8%）。\n• ★ 留店选项：打烊后独处谈心，全员大降 45% 压力、真昼好感 +10 并解锁 CG（次日无流量倍率）。",
       highlightSelector: ".op-list"
     },
     6: {
-      step: "引导 6 / 6 · 睡前手机",
-      title: "回一条微信消息减压，再点【🌙 关灯睡觉】",
-      detail: "• 压力最高的店员半夜会在微信发消息又撤回。\n• 顺着她的话回一句，能直接降 25% 压力并加羁绊。\n• 遇到标注「交租日」的日程，睡前会自动实扣当期房租。",
+      step: "引导 6 / 6 · 睡前手机与多轮微信",
+      title: "挑一位妹妹进行多轮微信深聊，再点【🌙 关灯睡觉】",
+      detail: "• 每晚随剧情刷出 2 组专属微信私聊，每组包含 2 轮对话 × 3 种不同风格回复。\n• 不同选项增加不同【♥ 好感度】与减压量，聊完后关灯睡觉（交租日自动实扣房租）。",
       highlightSelector: "#wx-reply-box"
     }
   },
