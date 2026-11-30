@@ -2,6 +2,7 @@
   const D = window.GAME_DATA;
   const S = window.GAME_STORIES;
   const W = window.GAME_WECHAT || { redPosts: [], byDay: [] };
+  const EV = window.GAME_EVENTS || {};
   const DT = window.GAME_DATES || [];
 
   const STAFF_IDS = ["mahiru", "reine", "kohaku", "millie"];
@@ -29,6 +30,8 @@
     wxActiveThreadId: null,
     pendingDates: [], // array of dateIds unlocked when crossing Lv.2/Lv.3 affection thresholds
     watchedDates: [], // array of completed dateIds
+    seenEvents: [], // array of seen random management/show event IDs (non-repeating shuffle bag)
+    lastEventByPool: {}, // { [poolKey]: lastEventId }
     drawerOpen: false,
     sideTab: "ops",
     activeStory: null,
@@ -125,6 +128,134 @@
     renderAll();
   };
 
+  function isPoolEventEligible(ev) {
+    if (ev.reqAff) {
+      const ch = D.characters[ev.reqAff.cid];
+      if (!ch || getAffection(ch) < ev.reqAff.min) return false;
+    }
+    if (ev.reqTeamAff) {
+      const total = STAFF_IDS.reduce((sum, id) => sum + getAffection(D.characters[id]), 0);
+      if (total < ev.reqTeamAff) return false;
+    }
+    return true;
+  }
+
+  function pickPoolEvent(poolKey) {
+    const pool = EV[poolKey];
+    if (!pool || !pool.length) return null;
+    const eligible = pool.filter(isPoolEventEligible);
+    if (!eligible.length) return null;
+
+    // 1. Prioritize unseen affection-unlocked special performances first!
+    const unseenSpecial = eligible.filter(
+      (ev) => (ev.reqAff || ev.reqTeamAff) && !state.seenEvents.includes(ev.id)
+    );
+    if (unseenSpecial.length) {
+      return unseenSpecial[Math.floor(Math.random() * unseenSpecial.length)];
+    }
+
+    // 2. Next prioritize any unseen normal event (zero repeats until entire pool is seen!)
+    const unseenNormal = eligible.filter((ev) => !state.seenEvents.includes(ev.id));
+    if (unseenNormal.length) {
+      return unseenNormal[Math.floor(Math.random() * unseenNormal.length)];
+    }
+
+    // 3. All seen -> random without repeating the exact last one from this pool
+    const lastId = state.lastEventByPool[poolKey];
+    const others = eligible.filter((ev) => ev.id !== lastId);
+    const list = others.length ? others : eligible;
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  function applyEventBonus(ev) {
+    if (!ev || !ev.bonus) return;
+    const b = ev.bonus;
+    if (b.money) state.money += b.money;
+    if (b.fans) state.fans += b.fans;
+    if (b.stress) {
+      STAFF_IDS.forEach((id) => {
+        const c = D.characters[id];
+        c.stress = Math.max(0, Math.min(100, c.stress + b.stress));
+      });
+    }
+    if (b.affection && typeof b.affection === "object") {
+      Object.keys(b.affection).forEach((cid) => addAffection(cid, b.affection[cid]));
+    }
+  }
+
+  function triggerPoolEvent(poolKey, fallbackStoryKey, subOverride) {
+    const ev = pickPoolEvent(poolKey);
+    if (!ev) {
+      if (fallbackStoryKey && S[fallbackStoryKey]) {
+        playStory(fallbackStoryKey);
+        return true;
+      }
+      return false;
+    }
+    const isSpecial = !!(ev.reqAff || ev.reqTeamAff);
+    const isFirst = !state.seenEvents.includes(ev.id);
+    if (isFirst) state.seenEvents.push(ev.id);
+    state.lastEventByPool[poolKey] = ev.id;
+    applyEventBonus(ev);
+
+    if (isSpecial) {
+      showAffectionToast(`★ 好感特殊演出触发：《${ev.title}》！`);
+    }
+
+    playStory(null, {
+      bg: ev.bg || "cafe1f",
+      cg: ev.cg || null,
+      loc: ev.loc || `🎭 ${ev.title}`,
+      sub: subOverride ? `${ev.title} · ${subOverride}` : ev.title,
+      lines: ev.lines
+    });
+    return true;
+  }
+
+  function getPoolMetaBadge(poolKey) {
+    const pool = EV[poolKey];
+    if (!pool || !pool.length) return "";
+    const eligible = pool.filter(isPoolEventEligible);
+    const unseen = eligible.filter((ev) => !state.seenEvents.includes(ev.id));
+    const specialEv = pool.find((ev) => ev.reqAff || ev.reqTeamAff);
+    const specialUnlocked = specialEv && isPoolEventEligible(specialEv);
+    const specialUnseen = specialUnlocked && !state.seenEvents.includes(specialEv.id);
+
+    let html = `<span class="chip purple">🎭 ${pool.length}段随机演出${unseen.length ? ` · 未看${unseen.length}` : " · 已集齐"}</span>`;
+    if (specialEv) {
+      if (specialUnseen) {
+        html += `<span class="chip gold">★ 好感特殊演出已就绪！</span>`;
+      } else if (specialUnlocked) {
+        html += `<span class="chip pink">★ 含已解锁好感演出</span>`;
+      } else {
+        const reqTxt = specialEv.reqAff
+          ? `${D.characters[specialEv.reqAff.cid].name}♥${specialEv.reqAff.min}`
+          : `全员好感≥${specialEv.reqTeamAff}`;
+        html += `<span class="chip">🔒 ${reqTxt}解锁特殊演出</span>`;
+      }
+    }
+    return html;
+  }
+
+  window.playPoolEventById = function (evId) {
+    let found = null;
+    Object.keys(EV).forEach((k) => {
+      const m = (EV[k] || []).find((e) => e.id === evId);
+      if (m) found = m;
+    });
+    if (!found) return;
+    if (!state.seenEvents.includes(found.id)) state.seenEvents.push(found.id);
+    applyStageView("l2d");
+    playStory(null, {
+      bg: found.bg || "cafe1f",
+      cg: found.cg || null,
+      loc: found.loc || `🎭 ${found.title}`,
+      sub: `经营演出回放 · ${found.title}`,
+      lines: found.lines
+    });
+    renderAll();
+  };
+
   window.openNextPendingDate = function () {
     if (!state.pendingDates.length) {
       window.setDrawerOpen(true, "chapters");
@@ -188,6 +319,8 @@
     state.wxActiveThreadId = null;
     state.pendingDates = [];
     state.watchedDates = [];
+    state.seenEvents = [];
+    state.lastEventByPool = {};
     state.wxReplied = false;
     ensureValidPlansForDay(D.calendar[0]);
   }
@@ -772,8 +905,19 @@
           }
         ]
       });
-    } else if (featuredOpt && featuredOpt.storyKey && S[featuredOpt.storyKey]) {
+    } else if (featuredOpt && featuredOpt.specialFor && featuredOpt.storyKey && S[featuredOpt.storyKey]) {
       playStory(featuredOpt.storyKey);
+    } else if (activeChars.length > 0) {
+      // Pick randomly from all assigned morning tasks that have unseen events (variety every day!)
+      const assignedIds = [...new Set(activeChars.map((c) => c.morningTask).filter((id) => EV[id]))];
+      const withUnseen = assignedIds.filter((id) =>
+        (EV[id] || []).some((e) => isPoolEventEligible(e) && !state.seenEvents.includes(e.id))
+      );
+      const poolPick =
+        (withUnseen.length ? withUnseen[Math.floor(Math.random() * withUnseen.length)] : null) ||
+        (assignedIds.length ? assignedIds[Math.floor(Math.random() * assignedIds.length)] : null) ||
+        (featuredOpt ? featuredOpt.id : "m_food");
+      triggerPoolEvent(poolPick, featuredOpt && featuredOpt.storyKey, "① 上午备场完成");
     } else {
       const restSummary = [];
       if (sickNames.length) restSummary.push(`${sickNames.join("、")} 病休调养`);
@@ -874,8 +1018,18 @@
           }
         ]
       });
-    } else if (featuredOpt && featuredOpt.storyKey && S[featuredOpt.storyKey]) {
+    } else if (featuredOpt && featuredOpt.specialFor && featuredOpt.storyKey && S[featuredOpt.storyKey]) {
       playStory(featuredOpt.storyKey);
+    } else {
+      const assignedIds = [...new Set(activeChars.map((c) => c.afternoonTask).filter((id) => EV[id]))];
+      const withUnseen = assignedIds.filter((id) =>
+        (EV[id] || []).some((e) => isPoolEventEligible(e) && !state.seenEvents.includes(e.id))
+      );
+      const poolPick =
+        (withUnseen.length ? withUnseen[Math.floor(Math.random() * withUnseen.length)] : null) ||
+        (assignedIds.length ? assignedIds[Math.floor(Math.random() * assignedIds.length)] : null) ||
+        (featuredOpt ? featuredOpt.id : "a_food");
+      triggerPoolEvent(poolPick, featuredOpt && featuredOpt.storyKey, `午市营收 +¥${totalEarned.toLocaleString()}`);
     }
   }
 
@@ -899,40 +1053,7 @@
       addAffection(cid, 4);
       c.stress = Math.max(0, c.stress - 10);
       showAffectionToast(`♥ ${c.name} 好感 +4 · 压力 -10%`);
-      const patrolLines = {
-        mahiru: {
-          mood: "shy",
-          text: `陆沉上二楼替林真昼换了盒新相纸，顺手把一个缠着要超时加拍的客人客气请了出去。\n真昼松了口气，小声嘟囔：“……谢了，刚才我笑得脸颊都快抽筋了。”`
-        },
-        reine: {
-          mood: "glasses",
-          text: `陆沉递过去一杯温蜂蜜水，帮白石零音把舞台线材理顺。\n零音摘了只耳机接过杯子：“算你眼尖，喉咙正干着呢。晚上 B1 看我状态。”`
-        },
-        kohaku: {
-          mood: "shy",
-          text: `陆沉卷起袖子进后厨帮陈琥珀洗完一筐番茄和托盘。\n琥珀擦了擦额角的汗笑起来：“老板手脚越来越麻利了呀，省了我二十分钟！”`
-        },
-        millie: {
-          mood: "happy",
-          text: `陆沉从吧台缝里递进一盒冰牛奶和刚烤好的吐司边。\n帘子后头伸出一只手迅速抓走，冒出一声极小的“……谢谢老板，今晚返图我修快点。”`
-        }
-      };
-      const pl = patrolLines[cid];
-      if (pl) {
-        playStory(null, {
-          bg: cid === "mahiru" ? "cheki2f" : "cafe1f",
-          loc: `午市巡场 · 支援 ${c.name}`,
-          sub: `${c.name} 好感 +6 · 压力 -10% · 准备进入③晚间演出`,
-          lines: [
-            {
-              speaker: c.name,
-              sprites: ["luchen:normal", `${cid}:${pl.mood}`],
-              speaking: 1,
-              text: pl.text
-            }
-          ]
-        });
-      }
+      triggerPoolEvent(`patrol_${cid}`, null, `午市支援 ${c.name} · 压力 -10%`);
     }
     state.phase = "evening";
     if (state.tutorialStep === 3) state.tutorialStep = 4;
@@ -977,7 +1098,8 @@
 
       state.phase = "night";
       state.wxReplied = false;
-      state.wxSession = null;
+      state.wxSessions = {};
+      state.wxActiveThreadId = null;
       if (state.tutorialStep === 4) state.tutorialStep = 5;
       applyStageView("3d");
       if (window.CAFE_SIM_3D) window.CAFE_SIM_3D.syncWithGameState({ ...state, phase: "evening" }, D, optId);
@@ -1010,6 +1132,10 @@
             }
           ]
         });
+      } else if (opt.specialFor && opt.storyKey && S[opt.storyKey]) {
+        playStory(opt.storyKey);
+      } else if (EV[opt.id] && EV[opt.id].length) {
+        triggerPoolEvent(opt.id, opt.storyKey, `票房 +¥${earned.toLocaleString()}`);
       } else if (opt.storyKey && S[opt.storyKey]) {
         playStory(opt.storyKey);
       } else {
@@ -1044,7 +1170,11 @@
         showAffectionToast("♥ 全员好感 +1 · 次日客流 ×1.28");
       }
       applyStageView("l2d"); // Switch back to intimate Live2D / CG stage for late-night story & WeChat!
-      if (opt.storyKey && S[opt.storyKey]) {
+      if (opt.specialFor && opt.storyKey && S[opt.storyKey]) {
+        playStory(opt.storyKey);
+      } else if (EV[opt.id] && EV[opt.id].length) {
+        triggerPoolEvent(opt.id, opt.storyKey, "进入睡前手机与微信");
+      } else if (opt.storyKey && S[opt.storyKey]) {
         playStory(opt.storyKey);
       }
       if (state.tutorialStep === 5) state.tutorialStep = 6;
@@ -1804,6 +1934,7 @@
                   ${infoTip(o.name, o.desc)}
                 </div>
                 ${renderChips(o.chips)}
+                ${EV[o.id] ? `<div class="op-chips" style="margin-top:4px">${getPoolMetaBadge(o.id)}</div>` : ""}
               </button>`
               )
               .join("")}
@@ -1999,6 +2130,34 @@
         </button>`;
     }).join("");
 
+    const allPoolEvents = Object.keys(EV).reduce((acc, k) => acc.concat(EV[k] || []), []);
+    const seenPoolCount = allPoolEvents.filter((e) => state.seenEvents.includes(e.id)).length;
+    const specialPoolCards = allPoolEvents
+      .filter((e) => e.reqAff || e.reqTeamAff)
+      .map((ev) => {
+        const unlocked = isSandbox || isPoolEventEligible(ev) || state.seenEvents.includes(ev.id);
+        const thumb = (ev.cg && D.cgs[ev.cg]) || "";
+        const reqLabel = ev.reqAff
+          ? `${D.characters[ev.reqAff.cid].name} ♥${ev.reqAff.min}`
+          : `全员好感 ≥${ev.reqTeamAff}`;
+        const tag = state.seenEvents.includes(ev.id)
+          ? "✓ 已触发"
+          : isPoolEventEligible(ev)
+          ? "★ 已解锁"
+          : isSandbox
+          ? "沙盒预览"
+          : `需 ${reqLabel}`;
+        return `
+          <button class="date-invite-card" ${unlocked ? `onclick="playPoolEventById('${ev.id}')"` : 'disabled style="opacity:0.55;cursor:not-allowed"'}>
+            <img class="date-thumb ${unlocked ? "" : "locked"}" src="${thumb}" alt="${ev.title}">
+            <div class="date-meta">
+              <b>★ 《${ev.title}》 <span style="color:var(--gold);font-weight:700;font-size:11px">[${tag}]</span></b>
+              <span>${ev.loc || "经营特殊演出"} · ${reqLabel}</span>
+            </div>
+          </button>`;
+      })
+      .join("");
+
     const chList = D.calendar
       .map(
         (c, idx) => `
@@ -2028,6 +2187,12 @@
           <span class="op-title-left">💌 好感约会剧情（8 张专属 CG） ${infoTip("好感关口约会", "任意女主好感达到 Lv.2(♥30) 与 Lv.3(♥55) 即自动解锁出门约会剧情与全屏新插图；沙盒模式下也可直接点开预览。")}</span>
         </div>
         <div class="date-gallery-grid">${dateCards}</div>
+      </div>
+      <div class="op-box">
+        <div class="op-title">
+          <span class="op-title-left">🎭 经营特殊演出图鉴（总收集 ${seenPoolCount}/${allPoolEvents.length}） ${infoTip("经营随机演出池", "每个上午培训、午市岗位、晚间演出与打烊活动下都有多段不重复的随机小剧场与新插画；当角色或团队好感达标时，还会自动解锁金色「★ 好感特殊演出」与额外加成。")}</span>
+        </div>
+        <div class="date-gallery-grid">${specialPoolCards}</div>
       </div>
       <div class="op-box">
         <div class="op-title">

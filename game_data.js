@@ -22,7 +22,15 @@ window.GAME_DATA = {
     dateMahiruFerris: "game_assets/cg_date_mahiru_ferris.jpg",
     dateReineRooftop: "game_assets/cg_date_reine_rooftop_guitar.jpg",
     dateKohakuKitchen: "game_assets/cg_date_kohaku_kitchen.jpg",
-    dateMillieAquarium: "game_assets/cg_date_millie_aquarium.jpg"
+    dateMillieAquarium: "game_assets/cg_date_millie_aquarium.jpg",
+    evOmuriceSpell: "game_assets/cg_ev_omurice_spell.jpg",
+    evChekiBooth: "game_assets/cg_ev_cheki_booth.jpg",
+    evReineRock: "game_assets/cg_ev_reine_rock.jpg",
+    evBandEncore: "game_assets/cg_ev_band_encore.jpg",
+    evUnpluggedCandle: "game_assets/cg_ev_unplugged_candle.jpg",
+    evNightEditing: "game_assets/cg_ev_night_editing.jpg",
+    evTrainVocal: "game_assets/cg_ev_train_vocal.jpg",
+    evSpecialEncore: "game_assets/cg_ev_special_aff_encore.jpg"
   },
   characters: {
     mahiru: {
