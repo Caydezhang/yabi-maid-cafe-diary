@@ -909,11 +909,21 @@
     return list;
   }
 
+  function asBubbleList(val) {
+    if (!val) return [];
+    return Array.isArray(val) ? val : [val];
+  }
+
   window.openWeChatThread = function (threadId) {
     if (state.wxSession) return; // Already chose tonight's conversation
     const thread = getTonightThreads().find((t) => t.id === threadId);
     if (!thread) return;
     const firstTurn = thread.turns[0];
+    const initLog = [{ type: "recall", text: thread.recall }];
+    asBubbleList(firstTurn.incoming).forEach((line, idx) => {
+      initLog.push({ type: "her", cid: thread.cid, showAva: idx === 0, text: line });
+    });
+
     state.wxSession = {
       threadId: thread.id,
       cid: thread.cid,
@@ -921,27 +931,26 @@
       done: false,
       totalAff: 0,
       totalStress: 0,
-      log: [
-        { type: "recall", text: thread.recall },
-        { type: "her", nick: thread.nick, text: firstTurn.incoming }
-      ]
+      log: initLog
     };
     applyStageView("l2d");
     const c = D.characters[thread.cid];
     playStory(null, {
       bg: "rooftop3f",
-      loc: `💬 微信私聊 · ${c ? c.name : thread.nick}`,
-      sub: `${thread.title} · 第 1 / ${thread.turns.length} 轮对话`,
+      loc: `💬 微信 · ${c ? c.name : thread.nick}`,
+      sub: `${thread.time} · ${thread.title}`,
       lines: [
         {
-          speaker: c ? c.name : thread.nick,
+          speaker: "旁白",
           sprites: [`${thread.cid}:${firstTurn.mood || "normal"}`],
           speaking: 0,
-          text: `手机屏幕亮了一下，${thread.nick} 发来一条消息：\n“${firstTurn.incoming}”`
+          text: `${thread.time}，放在桌边的手机连着震了几下。屏幕亮起，是${c ? c.name : thread.nick}发来的几条微信。`
         }
       ]
     });
     renderAll();
+    const logEl = document.getElementById("wx-chat-log");
+    if (logEl) logEl.scrollTop = logEl.scrollHeight;
   };
 
   window.pickWeChatReply = function (optIdx) {
@@ -961,8 +970,10 @@
     sess.totalStress += stressDrop;
 
     sess.log.push({ type: "me", text: opt.reply });
-    sess.log.push({ type: "delta", text: `♥ ${c.name} 好感 +${affDelta} ｜ 压力 -${stressDrop}%` });
-    sess.log.push({ type: "her", nick: thread.nick, text: opt.reaction });
+    sess.log.push({ type: "delta", text: `♥ ${c.name} 好感 +${affDelta} · 压力 -${stressDrop}%` });
+    asBubbleList(opt.reaction).forEach((line, idx) => {
+      sess.log.push({ type: "her", cid: thread.cid, showAva: idx === 0, text: line });
+    });
 
     showAffectionToast(`♥ ${c.name} 好感 +${affDelta} · 压力 -${stressDrop}%`);
 
@@ -970,17 +981,19 @@
     if (nextIdx < thread.turns.length) {
       sess.turnIdx = nextIdx;
       const nextTurn = thread.turns[nextIdx];
-      sess.log.push({ type: "her", nick: thread.nick, text: nextTurn.incoming });
+      asBubbleList(nextTurn.incoming).forEach((line, idx) => {
+        sess.log.push({ type: "her", cid: thread.cid, showAva: false, newBeat: idx === 0, text: line });
+      });
       playStory(null, {
         bg: "rooftop3f",
-        loc: `💬 微信私聊 · ${c.name}`,
-        sub: `${thread.title} · 第 ${nextIdx + 1} / ${thread.turns.length} 轮对话`,
+        loc: `💬 微信 · ${c.name}`,
+        sub: `${thread.title} · 对方正在输入…`,
         lines: [
           {
-            speaker: c.name,
+            speaker: "旁白",
             sprites: ["luchen:normal", `${thread.cid}:${opt.mood || "normal"}`],
             speaking: 1,
-            text: `${opt.reaction}\n\n过了一会儿，她又敲来一句：\n“${nextTurn.incoming}”`
+            text: `消息发出去没几秒，屏幕顶端跳了会儿「对方正在输入…」，很快又连着弹回来几条。`
           }
         ]
       });
@@ -989,18 +1002,18 @@
       state.wxReplied = true;
       sess.log.push({
         type: "summary",
-        text: `本轮深聊完成：${c.name} 累计好感 +${sess.totalAff}（当前 ${getAffection(c)}）｜ 压力 -${sess.totalStress}%`
+        text: `聊完收队：${c.name} 好感 +${sess.totalAff}（当前 ${getAffection(c)}）· 压力 -${sess.totalStress}%`
       });
       playStory(null, {
         bg: "rooftop3f",
-        loc: `💬 私聊结束 · ${c.name}`,
-        sub: `累计好感 +${sess.totalAff} ｜ 压力 -${sess.totalStress}%`,
+        loc: `💬 微信 · ${c.name}`,
+        sub: `好感 +${sess.totalAff} · 压力 -${sess.totalStress}%`,
         lines: [
           {
-            speaker: c.name,
+            speaker: "旁白",
             sprites: ["luchen:normal", `${thread.cid}:${opt.mood || "normal"}`],
             speaking: 1,
-            text: opt.reaction
+            text: `把手机扣回桌上，窗外后巷的霓虹灯牌刚好暗下去。今晚可以关灯睡觉了。`
           }
         ]
       });
@@ -1597,7 +1610,7 @@
     if (!sess) {
       // Inbox selection view: pick 1 of tonight's 2 story-linked multi-turn WeChat conversations
       wxContentHtml = `
-        <div class="wx-inbox-hint">今晚有 ${threads.length} 位店员发来深夜消息（挑 1 位进行 2 轮深聊，不同选项加不同好感与减压）：</div>
+        <div class="wx-inbox-hint">今晚收到 ${threads.length} 条未读微信（挑 1 位回消息）：</div>
         <div class="op-list" style="margin-top:8px">
           ${threads
             .map((t, idx) => {
@@ -1609,7 +1622,7 @@
                   <img class="wx-mini-ava" src="${ch ? ch.avatar : ""}" alt="${t.nick}">
                   <div class="wx-thread-meta">
                     <div class="op-btn-row">
-                      <b>${t.nick} · ${t.title}</b>
+                      <b>${t.nick}</b>
                       <span class="wx-time">${t.time}</span>
                     </div>
                     <div class="wx-preview">${t.preview}</div>
@@ -1617,7 +1630,6 @@
                 </div>
                 <div class="op-chips">
                   <span class="chip pink">♥ 好感 ${aff}</span>
-                  <span class="chip blue">2 轮多选对话</span>
                   <span class="chip green">压力 ${ch ? ch.stress : 0}%</span>
                 </div>
               </button>`;
@@ -1629,8 +1641,8 @@
       const ch = D.characters[sess.cid];
       const curTurn = thread && !sess.done ? thread.turns[sess.turnIdx] : null;
       wxStatusChip = sess.done
-        ? `<span class="chip blue">已完成深聊 · ♥+${sess.totalAff}</span>`
-        : `<span class="chip pink">第 ${sess.turnIdx + 1}/${thread.turns.length} 轮</span>`;
+        ? `<span class="chip blue">已回复 · ♥+${sess.totalAff}</span>`
+        : `<span class="chip pink">${thread.time}</span>`;
 
       const logHtml = sess.log
         .map((m) => {
@@ -1638,7 +1650,11 @@
           if (m.type === "delta") return `<div class="wx-delta-pill">${m.text}</div>`;
           if (m.type === "summary") return `<div class="wx-summary-pill">✨ ${m.text}</div>`;
           if (m.type === "me") return `<div class="wx-msg-row me"><div class="wx-bubble me">${m.text}</div></div>`;
-          return `<div class="wx-msg-row her"><div class="wx-bubble her"><b>${m.nick}：</b>${m.text}</div></div>`;
+          const avaSrc = ch ? ch.avatar : "";
+          return `<div class="wx-msg-row her${m.newBeat ? " new-beat" : ""}">
+            ${m.showAva ? `<img class="wx-chat-ava" src="${avaSrc}" alt="">` : `<span class="wx-chat-ava-spacer"></span>`}
+            <div class="wx-bubble her">${m.text}</div>
+          </div>`;
         })
         .join("");
 
@@ -1647,11 +1663,8 @@
             ${curTurn.options
               .map(
                 (o, idx) => `
-              <button class="op-btn ${idx === 0 ? "special" : ""}" onclick="pickWeChatReply(${idx})">
-                <div class="op-btn-row">
-                  <b>▶ ${o.label}</b>
-                  ${infoTip("发送内容预览", `“${o.reply}”`)}
-                </div>
+              <button class="op-btn wx-reply-choice" onclick="pickWeChatReply(${idx})">
+                <b>${o.reply}</b>
               </button>`
               )
               .join("")}
@@ -1660,7 +1673,7 @@
 
       wxContentHtml = `
         <div class="wx-chat-header">
-          <span>正在和 <b>${ch ? ch.name : thread.nick}</b> 聊天（${thread.title}）</span>
+          <b>${thread.nick}</b>
           <span class="chip pink">♥ ${ch ? getAffection(ch) : 0}</span>
         </div>
         <div id="wx-chat-log" class="wx-chat-log">${logHtml}</div>
