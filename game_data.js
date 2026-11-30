@@ -14,7 +14,15 @@ window.GAME_DATA = {
     birthdayCake: "game_assets/cg_mahiru_birthday_cake.jpg",
     typhoonKohaku: "game_assets/cg_typhoon_kohaku.jpg",
     breakBadge: "game_assets/cg_luchen_break_badge.jpg",
-    finaleLive: "game_assets/cg_new_year_live_finale.jpg"
+    finaleLive: "game_assets/cg_new_year_live_finale.jpg",
+    dateMahiruArcade: "game_assets/cg_date_mahiru_arcade.jpg",
+    dateReineRecord: "game_assets/cg_date_reine_record.jpg",
+    dateKohakuMarket: "game_assets/cg_date_kohaku_market.jpg",
+    dateMillieNightwalk: "game_assets/cg_date_millie_nightwalk.jpg",
+    dateMahiruFerris: "game_assets/cg_date_mahiru_ferris.jpg",
+    dateReineRooftop: "game_assets/cg_date_reine_rooftop_guitar.jpg",
+    dateKohakuKitchen: "game_assets/cg_date_kohaku_kitchen.jpg",
+    dateMillieAquarium: "game_assets/cg_date_millie_aquarium.jpg"
   },
   characters: {
     mahiru: {

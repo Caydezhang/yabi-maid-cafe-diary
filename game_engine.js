@@ -2,6 +2,7 @@
   const D = window.GAME_DATA;
   const S = window.GAME_STORIES;
   const W = window.GAME_WECHAT || { redPosts: [], byDay: [] };
+  const DT = window.GAME_DATES || [];
 
   const STAFF_IDS = ["mahiru", "reine", "kohaku", "millie"];
   const STAFF_MULT = [0.0, 0.55, 0.82, 0.98, 1.08];
@@ -24,7 +25,11 @@
     morningReport: [],
     afternoonReport: [],
     afternoonTotal: 0,
-    wxSession: null, // { threadId, cid, turnIdx, log: [], done: false, totalAff: 0, totalStress: 0 }
+    wxSessions: {}, // { [threadId]: { threadId, cid, turnIdx, log: [], done: false, totalAff: 0, totalStress: 0 } }
+    wxActiveThreadId: null,
+    pendingDates: [], // array of dateIds unlocked when crossing Lv.2/Lv.3 affection thresholds
+    watchedDates: [], // array of completed dateIds
+    drawerOpen: false,
     sideTab: "ops",
     activeStory: null,
     lineIdx: 0,
@@ -39,14 +44,94 @@
     return typeof c.affection === "number" ? c.affection : (c.bond || 0);
   }
 
+  function checkAffectionMilestones(cid, nextVal) {
+    if (state.mode === "title") return;
+    DT.forEach((ev) => {
+      if (
+        ev.cid === cid &&
+        nextVal >= ev.threshold &&
+        !state.watchedDates.includes(ev.id) &&
+        !state.pendingDates.includes(ev.id)
+      ) {
+        state.pendingDates.push(ev.id);
+        const ch = D.characters[cid];
+        showAffectionToast(`💌 解锁好感约会：${ch ? ch.name : ""}《${ev.title}》！`);
+      }
+    });
+  }
+
   function addAffection(cid, delta) {
     const c = D.characters[cid];
     if (!c || !delta) return 0;
     const next = Math.max(0, Math.min(100, getAffection(c) + delta));
     c.affection = next;
     c.bond = next;
+    checkAffectionMilestones(cid, next);
     return delta;
   }
+
+  function syncDrawerDOM() {
+    const ws = document.getElementById("workspace");
+    if (ws) ws.classList.toggle("drawer-open", !!state.drawerOpen);
+    const opsBtn = document.getElementById("hud-ops-btn");
+    const phoneBtn = document.getElementById("hud-phone-btn");
+    if (opsBtn) {
+      opsBtn.classList.toggle("open", state.drawerOpen && state.sideTab === "ops");
+      const waitingOps = state.mode === "game" && !state.drawerOpen && state.sideTab === "ops";
+      opsBtn.classList.toggle("pulse-hint", waitingOps);
+    }
+    if (phoneBtn) {
+      phoneBtn.classList.toggle("open", state.drawerOpen && state.sideTab === "phone");
+    }
+    updateGalFooterButtons();
+  }
+
+  window.setDrawerOpen = function (open, tab) {
+    if (tab) state.sideTab = tab;
+    state.drawerOpen = !!open;
+    syncDrawerDOM();
+    renderAll();
+  };
+
+  window.toggleDrawer = function (tab) {
+    if (state.drawerOpen && (!tab || state.sideTab === tab)) {
+      state.drawerOpen = false;
+    } else {
+      if (tab) state.sideTab = tab;
+      state.drawerOpen = true;
+    }
+    syncDrawerDOM();
+    renderAll();
+  };
+
+  window.playDateEvent = function (dateId) {
+    const ev = DT.find((d) => d.id === dateId);
+    if (!ev) return;
+    const ch = D.characters[ev.cid];
+    const isFirstWatch = !state.watchedDates.includes(ev.id);
+    if (isFirstWatch) {
+      state.watchedDates.push(ev.id);
+      if (ch) ch.stress = Math.max(0, ch.stress - 20);
+    }
+    state.pendingDates = state.pendingDates.filter((id) => id !== ev.id);
+    applyStageView("l2d");
+    playStory(null, {
+      bg: "rooftop3f",
+      loc: `💌 ${ev.tier} 好感约会 · ${ch ? ch.name : ""}《${ev.title}》`,
+      sub: `${ev.place}${isFirstWatch ? " · 压力 -20%" : " · 约会回放"}`,
+      isDateEvent: true,
+      lines: ev.lines
+    });
+    renderAll();
+  };
+
+  window.openNextPendingDate = function () {
+    if (!state.pendingDates.length) {
+      window.setDrawerOpen(true, "chapters");
+      return;
+    }
+    window.playDateEvent(state.pendingDates[0]);
+  };
 
   function affectionTier(val) {
     if (val >= 80) return { lv: "Lv.4", label: "双向奔赴", color: "#ff7aa2" };
@@ -99,7 +184,10 @@
     state.morningReport = [];
     state.afternoonReport = [];
     state.afternoonTotal = 0;
-    state.wxSession = null;
+    state.wxSessions = {};
+    state.wxActiveThreadId = null;
+    state.pendingDates = [];
+    state.watchedDates = [];
     state.wxReplied = false;
     ensureValidPlansForDay(D.calendar[0]);
   }
@@ -284,8 +372,10 @@
       state.mode = "prologue";
       state.tutorialStep = 0;
       state.unlockedDossiers = ["luchen"];
+      state.drawerOpen = false;
       applyStageView("l2d");
       playStory("prologue_story");
+      syncDrawerDOM();
       renderAll();
     } else if (modeType === "tutorial") {
       state.mode = "game";
@@ -293,6 +383,8 @@
       state.sideTab = "ops";
       playStory("opening_day");
       applyStageView("3d");
+      state.drawerOpen = true;
+      syncDrawerDOM();
       renderAll();
     } else {
       // sandbox
@@ -301,6 +393,8 @@
       state.sideTab = "ops";
       playStory("opening_day");
       applyStageView("3d");
+      state.drawerOpen = true;
+      syncDrawerDOM();
       renderAll();
     }
   };
@@ -320,6 +414,8 @@
     D.characters.mahiru.onDuty = true;
     playStory("opening_day");
     applyStageView("3d");
+    state.drawerOpen = true;
+    syncDrawerDOM();
     renderAll();
   };
 
@@ -334,12 +430,55 @@
   };
 
   // ==================== STORY & GALGAME ENGINE ====================
+  function updateGalFooterButtons() {
+    const openBtn = document.getElementById("gal-open-ops-btn");
+    const nextHintEl = document.getElementById("gal-next-hint");
+    const st = state.activeStory;
+    if (!openBtn || !nextHintEl || !st) return;
+    const ln = st.lines[state.lineIdx];
+    const hasChoices = !!(ln && ln.choices && ln.choices.length);
+    const isLast = state.lineIdx >= st.lines.length - 1;
+
+    if (hasChoices || (ln && ln.isPrologueEnd) || state.mode !== "game") {
+      openBtn.style.display = "none";
+      return;
+    }
+
+    if (isLast && !state.drawerOpen) {
+      openBtn.style.display = "inline-flex";
+      if (state.sideTab === "phone") {
+        openBtn.textContent = "📱 打开手机微信 ▸";
+      } else {
+        openBtn.textContent = "📋 打开经营面板 ▸";
+      }
+      nextHintEl.textContent = "点击画面也可弹出";
+    } else {
+      openBtn.style.display = "none";
+      nextHintEl.textContent = isLast ? "▶ 请在右侧面板操作" : "▼ 点击继续";
+    }
+  }
+
   function playStory(key, customStory) {
     const st = customStory || S[key];
     if (!st) return;
     state.activeStory = st;
     state.lineIdx = 0;
+
+    // Auto-close floating drawer for immersive fullscreen storytelling whenever a real story/CG/date plays
+    const hasCg = !!(st.cg || (st.lines && st.lines.some((l) => l.cg)));
+    const hasChoices = !!(st.lines && st.lines.some((l) => l.choices && l.choices.length));
+    const isFullStory =
+      state.mode === "prologue" ||
+      st.isDateEvent ||
+      hasCg ||
+      hasChoices ||
+      (st.lines && st.lines.length > 1);
+    if (!st.keepDrawerOpen && isFullStory) {
+      state.drawerOpen = false;
+    }
+
     showCurrentLine();
+    syncDrawerDOM();
   }
 
   function showCurrentLine() {
@@ -481,8 +620,9 @@
           ? "▼ 点击继续"
           : state.mode === "prologue"
           ? "▼ 点击进入教学"
-          : "▶ 请在右侧操作";
+          : "▶ 请在右侧面板操作";
     }
+    updateGalFooterButtons();
 
     const prog = document.getElementById("gal-progress");
     prog.textContent = `${state.lineIdx + 1} / ${st.lines.length}`;
@@ -514,9 +654,19 @@
       window.finishPrologueToTutorial();
       return;
     }
+    if (typeof ln.nextLine === "number" && ln.nextLine < st.lines.length) {
+      state.lineIdx = ln.nextLine;
+      showCurrentLine();
+      return;
+    }
     if (state.lineIdx < st.lines.length - 1) {
       state.lineIdx++;
       showCurrentLine();
+      return;
+    }
+    // Reached final line in game mode while drawer is closed -> smoothly pop open operations/phone drawer!
+    if (state.mode === "game" && !state.drawerOpen) {
+      window.setDrawerOpen(true);
     }
   };
 
@@ -903,7 +1053,7 @@
     renderAll();
   };
 
-  // ==================== MULTI-TURN WECHAT ENGINE ====================
+  // ==================== MULTI-TURN WECHAT ENGINE (ALL THREADS REPLYABLE) ====================
   function getTonightThreads() {
     const list = (W.byDay && W.byDay[state.dayIdx]) || (W.byDay && W.byDay[0]) || [];
     return list;
@@ -914,31 +1064,47 @@
     return Array.isArray(val) ? val : [val];
   }
 
+  function getUnreadWeChatCount() {
+    const threads = getTonightThreads();
+    return threads.filter((t) => !(state.wxSessions[t.id] && state.wxSessions[t.id].done)).length;
+  }
+
+  window.closeWeChatThread = function () {
+    state.wxActiveThreadId = null;
+    renderAll();
+  };
+
   window.openWeChatThread = function (threadId) {
-    if (state.wxSession) return; // Already chose tonight's conversation
     const thread = getTonightThreads().find((t) => t.id === threadId);
     if (!thread) return;
     const firstTurn = thread.turns[0];
-    const initLog = [{ type: "recall", text: thread.recall }];
-    asBubbleList(firstTurn.incoming).forEach((line, idx) => {
-      initLog.push({ type: "her", cid: thread.cid, showAva: idx === 0, text: line });
-    });
 
-    state.wxSession = {
-      threadId: thread.id,
-      cid: thread.cid,
-      turnIdx: 0,
-      done: false,
-      totalAff: 0,
-      totalStress: 0,
-      log: initLog
-    };
+    if (!state.wxSessions[threadId]) {
+      const initLog = [{ type: "recall", text: thread.recall }];
+      asBubbleList(firstTurn.incoming).forEach((line, idx) => {
+        initLog.push({ type: "her", cid: thread.cid, showAva: idx === 0, text: line });
+      });
+      state.wxSessions[threadId] = {
+        threadId: thread.id,
+        cid: thread.cid,
+        turnIdx: 0,
+        done: false,
+        totalAff: 0,
+        totalStress: 0,
+        log: initLog
+      };
+    }
+    state.wxActiveThreadId = threadId;
+    state.drawerOpen = true;
+    state.sideTab = "phone";
+
     applyStageView("l2d");
     const c = D.characters[thread.cid];
     playStory(null, {
       bg: "rooftop3f",
       loc: `💬 微信 · ${c ? c.name : thread.nick}`,
       sub: `${thread.time} · ${thread.title}`,
+      keepDrawerOpen: true,
       lines: [
         {
           speaker: "旁白",
@@ -954,7 +1120,7 @@
   };
 
   window.pickWeChatReply = function (optIdx) {
-    const sess = state.wxSession;
+    const sess = state.wxActiveThreadId ? state.wxSessions[state.wxActiveThreadId] : null;
     if (!sess || sess.done) return;
     const thread = getTonightThreads().find((t) => t.id === sess.threadId);
     if (!thread) return;
@@ -988,6 +1154,7 @@
         bg: "rooftop3f",
         loc: `💬 微信 · ${c.name}`,
         sub: `${thread.title} · 对方正在输入…`,
+        keepDrawerOpen: true,
         lines: [
           {
             speaker: "旁白",
@@ -1000,6 +1167,7 @@
     } else {
       sess.done = true;
       state.wxReplied = true;
+      const remain = getUnreadWeChatCount();
       sess.log.push({
         type: "summary",
         text: `聊完收队：${c.name} 好感 +${sess.totalAff}（当前 ${getAffection(c)}）· 压力 -${sess.totalStress}%`
@@ -1008,12 +1176,16 @@
         bg: "rooftop3f",
         loc: `💬 微信 · ${c.name}`,
         sub: `好感 +${sess.totalAff} · 压力 -${sess.totalStress}%`,
+        keepDrawerOpen: true,
         lines: [
           {
             speaker: "旁白",
             sprites: ["luchen:normal", `${thread.cid}:${opt.mood || "normal"}`],
             speaking: 1,
-            text: `把手机扣回桌上，窗外后巷的霓虹灯牌刚好暗下去。今晚可以关灯睡觉了。`
+            text:
+              remain > 0
+                ? `和${c.name}聊完这一轮，点右上角返回微信列表，还能顺手回掉另一条未读消息。`
+                : `今晚几条未读消息都回完了。把手机扣回桌上，窗外后巷的霓虹灯牌刚好暗下去，可以关灯睡觉了。`
           }
         ]
       });
@@ -1121,7 +1293,8 @@
     state.phase = "roster";
     state.sideTab = "ops";
     state.wxReplied = false;
-    state.wxSession = null;
+    state.wxSessions = {};
+    state.wxActiveThreadId = null;
     state.rentSettledToday = false;
     state.morningReport = [];
     state.afternoonReport = [];
@@ -1142,7 +1315,7 @@
     ensureValidPlansForDay(curDay());
 
     applyStageView("3d");
-    renderAll();
+    state.drawerOpen = true;
     const d = curDay();
     const extraNotes = [];
     if (rentNotice) extraNotes.push(rentNotice);
@@ -1153,15 +1326,17 @@
       bg: "cafe1f",
       loc: d.weekLabel + " · " + d.title,
       sub: d.shortHint || d.specialHint,
+      keepDrawerOpen: true,
       lines: [
         {
           speaker: "陈琥珀",
           sprites: ["kohaku:normal", "luchen:normal"],
           speaking: 0,
-          text: `${prefix}“早啊老板！刚顺路买了豆浆油条放吧台了。今天是 ${d.title}，先在右侧给每个人定好上午培训和下午岗位吧。”`
+          text: `${prefix}“早啊老板！刚顺路买了豆浆油条放吧台了。今天是 ${d.title}，先给每个人定好上午培训和下午岗位吧。”`
         }
       ]
     });
+    renderAll();
   };
 
   window.jumpToDay = function (idx) {
@@ -1171,7 +1346,8 @@
     state.phase = "roster";
     state.sideTab = "ops";
     state.wxReplied = false;
-    state.wxSession = null;
+    state.wxSessions = {};
+    state.wxActiveThreadId = null;
     state.rentSettledToday = false;
     state.morningReport = [];
     state.afternoonReport = [];
@@ -1182,15 +1358,16 @@
       c.onDuty = true;
     });
     ensureValidPlansForDay(curDay());
-    renderAll();
     const d = curDay();
     if (d.specialId && S[d.specialId]) {
       playStory(d.specialId);
     } else {
+      state.drawerOpen = true;
       playStory(null, {
         bg: "cafe1f",
         loc: d.weekLabel + " · " + d.title,
         sub: d.shortHint || d.specialHint,
+        keepDrawerOpen: true,
         lines: [
           {
             speaker: "陈琥珀",
@@ -1201,6 +1378,7 @@
         ]
       });
     }
+    renderAll();
   };
 
   window.triggerTrueEnd = function (cid) {
@@ -1277,6 +1455,32 @@
       el.classList.toggle("active", el.dataset.tab === state.sideTab);
     });
 
+    // Update HUD pending affection date button & unread WeChat badge
+    const dateBtn = document.getElementById("hud-date-btn");
+    if (dateBtn) {
+      if (state.mode === "game" && state.pendingDates.length > 0) {
+        dateBtn.style.display = "inline-flex";
+        dateBtn.textContent = `💌 约会邀请 (${state.pendingDates.length})`;
+      } else {
+        dateBtn.style.display = "none";
+      }
+    }
+    const phoneBadge = document.getElementById("tab-phone-badge");
+    const hudPhoneBtn = document.getElementById("hud-phone-btn");
+    const unreadWx = state.mode === "game" ? getUnreadWeChatCount() : 0;
+    if (phoneBadge) {
+      if (unreadWx > 0) {
+        phoneBadge.style.display = "inline-block";
+        phoneBadge.textContent = String(unreadWx);
+      } else {
+        phoneBadge.style.display = "none";
+      }
+    }
+    if (hudPhoneBtn) {
+      hudPhoneBtn.textContent = unreadWx > 0 ? `📱 手机 (${unreadWx})` : "📱 手机";
+    }
+    syncDrawerDOM();
+
     const body = document.getElementById("side-body");
     if (state.mode === "prologue" && state.sideTab === "ops") {
       renderPrologueSidebar(body);
@@ -1287,6 +1491,34 @@
     } else {
       renderChaptersTab(body);
     }
+  }
+
+  function renderPendingDatesBanner() {
+    if (!state.pendingDates.length) return "";
+    const cards = state.pendingDates
+      .map((id) => {
+        const ev = DT.find((x) => x.id === id);
+        if (!ev) return "";
+        const ch = D.characters[ev.cid];
+        const thumb = D.cgs[ev.cg] || (ch ? ch.avatar : "");
+        return `
+          <button class="date-invite-card" onclick="playDateEvent('${ev.id}')">
+            <img class="date-thumb" src="${thumb}" alt="${ev.title}">
+            <div class="date-meta">
+              <b>${ch ? ch.name : ""} · 《${ev.title}》</b>
+              <span>${ev.tier} 好感达标 · ${ev.place}（含专属 CG · 减压 -20%）</span>
+            </div>
+          </button>`;
+      })
+      .join("");
+    return `
+      <div class="date-invite-box">
+        <div class="date-invite-head">
+          <span>💌 好感度关口已解锁！出门约会邀请</span>
+          <span class="chip pink">${state.pendingDates.length} 篇待触发</span>
+        </div>
+        ${cards}
+      </div>`;
   }
 
   function renderPrologueSidebar(body) {
@@ -1580,8 +1812,9 @@
     }
 
     const staffTip =
-      "Step 0 排班阶段可切换出勤/休假，并给每位出勤妹妹分别定制上午培训与下午岗位。\n• 🔵 疲劳：干活与演出累积，每晚睡觉自动回体 20%\n• 🌸 压力：拍切与熬夜剪片累积\n• ♥ 好感：随剧情选项、排班顺手、巡场互动与微信深聊提升";
+      "Step 0 排班阶段可切换出勤/休假，并给每位出勤妹妹分别定制上午培训与下午岗位。\n• 🔵 疲劳：干活与演出累积，每晚睡觉自动回体 20%\n• 🌸 压力：拍切与熬夜剪片累积\n• ♥ 好感：随剧情选项、排班顺手、巡场互动与微信深聊提升；达 Lv.2(30) 与 Lv.3(55) 解锁专属出门约会 CG";
     body.innerHTML =
+      renderPendingDatesBanner() +
       tutBanner +
       actionBox +
       `<div class="section-head">店员状态与分工 ${infoTip("店员面板说明", staffTip)}</div>` +
@@ -1603,32 +1836,49 @@
     };
 
     const threads = getTonightThreads();
-    const sess = state.wxSession;
+    const unreadCnt = getUnreadWeChatCount();
+    const activeSess = state.wxActiveThreadId ? state.wxSessions[state.wxActiveThreadId] : null;
     let wxContentHtml = "";
-    let wxStatusChip = `<span class="chip green">今晚 2 组新私聊</span>`;
+    let wxStatusChip =
+      unreadCnt > 0
+        ? `<span class="chip pink">未读 ${unreadCnt} 条</span>`
+        : `<span class="chip green">已全部回复 ✓</span>`;
 
-    if (!sess) {
-      // Inbox selection view: pick 1 of tonight's 2 story-linked multi-turn WeChat conversations
+    if (!activeSess) {
+      // Inbox selection view: can reply to ALL unread threads tonight!
       wxContentHtml = `
-        <div class="wx-inbox-hint">今晚收到 ${threads.length} 条未读微信（挑 1 位回消息）：</div>
+        <div class="wx-inbox-hint">${
+          unreadCnt > 0
+            ? `今晚收到 ${threads.length} 位店员的微信，可以逐一回复：`
+            : "今晚的微信都回完了，点开还能翻看聊天记录："
+        }</div>
         <div class="op-list" style="margin-top:8px">
           ${threads
-            .map((t, idx) => {
+            .map((t) => {
               const ch = D.characters[t.cid];
               const aff = ch ? getAffection(ch) : 0;
+              const s = state.wxSessions[t.id];
+              const isDone = !!(s && s.done);
+              const isStarted = !!(s && !s.done);
+              const statusBadge = isDone
+                ? `<span class="chip blue">✓ 已回复 · ♥+${s.totalAff}</span>`
+                : isStarted
+                ? `<span class="chip gold">💬 待继续回复</span>`
+                : `<span class="chip pink">● 未读</span>`;
               return `
-              <button class="op-btn wx-thread-card ${idx === 0 ? "special" : ""}" onclick="openWeChatThread('${t.id}')">
+              <button class="op-btn wx-thread-card ${!isDone ? "special" : ""}" onclick="openWeChatThread('${t.id}')">
                 <div class="wx-thread-head">
                   <img class="wx-mini-ava" src="${ch ? ch.avatar : ""}" alt="${t.nick}">
                   <div class="wx-thread-meta">
                     <div class="op-btn-row">
-                      <b>${t.nick}</b>
+                      <b>${!isDone ? '<span class="wx-unread-dot"></span>' : ""}${t.nick}</b>
                       <span class="wx-time">${t.time}</span>
                     </div>
                     <div class="wx-preview">${t.preview}</div>
                   </div>
                 </div>
                 <div class="op-chips">
+                  ${statusBadge}
                   <span class="chip pink">♥ 好感 ${aff}</span>
                   <span class="chip green">压力 ${ch ? ch.stress : 0}%</span>
                 </div>
@@ -1637,14 +1887,14 @@
             .join("")}
         </div>`;
     } else {
-      const thread = threads.find((t) => t.id === sess.threadId) || threads[0];
-      const ch = D.characters[sess.cid];
-      const curTurn = thread && !sess.done ? thread.turns[sess.turnIdx] : null;
-      wxStatusChip = sess.done
-        ? `<span class="chip blue">已回复 · ♥+${sess.totalAff}</span>`
+      const thread = threads.find((t) => t.id === activeSess.threadId) || threads[0];
+      const ch = D.characters[activeSess.cid];
+      const curTurn = thread && !activeSess.done ? thread.turns[activeSess.turnIdx] : null;
+      wxStatusChip = activeSess.done
+        ? `<span class="chip blue">已回复 · ♥+${activeSess.totalAff}</span>`
         : `<span class="chip pink">${thread.time}</span>`;
 
-      const logHtml = sess.log
+      const logHtml = activeSess.log
         .map((m) => {
           if (m.type === "recall") return `<div class="wx-bubble recall">${m.text}</div>`;
           if (m.type === "delta") return `<div class="wx-delta-pill">${m.text}</div>`;
@@ -1669,11 +1919,18 @@
               )
               .join("")}
           </div>`
+        : unreadCnt > 0
+        ? `<button class="op-btn special" style="margin-top:8px;text-align:center" onclick="closeWeChatThread()">
+            <b>← 返回列表 · 还有 ${unreadCnt} 条未读微信</b>
+          </button>`
         : "";
 
       wxContentHtml = `
         <div class="wx-chat-header">
-          <b>${thread.nick}</b>
+          <div style="display:flex;align-items:center;gap:8px">
+            <button class="wx-back-btn" onclick="closeWeChatThread()">← 列表</button>
+            <b>${thread.nick}</b>
+          </div>
           <span class="chip pink">♥ ${ch ? getAffection(ch) : 0}</span>
         </div>
         <div id="wx-chat-log" class="wx-chat-log">${logHtml}</div>
@@ -1688,6 +1945,7 @@
         : `🌙 关灯睡觉 · 进入次日${state.tutorialStep === 6 ? "（完成教学）" : ""}`;
 
     body.innerHTML = `
+      ${renderPendingDatesBanner()}
       ${tutBanner}
       <div class="phone-card">
         <div class="op-title">
@@ -1705,7 +1963,7 @@
 
       <div id="wx-reply-box" class="phone-card ${wxHighlight}">
         <div class="op-title">
-          <span class="op-title-left">💬 微信私聊 ${infoTip("多轮微信深聊", "每个关键日程都会刷出 2 组贴合当日剧情的新私聊，每组含 2 轮对话 × 3 种回复，不同选择增加不同好感度与减压量。")}</span>
+          <span class="op-title-left">💬 微信私聊 ${infoTip("自由回复多位微信", "每晚收到 2 位店员的深夜微信，都可以逐一打开回复，不再只能二选一；不同回复会提升好感并减压。")}</span>
           ${wxStatusChip}
         </div>
         ${wxContentHtml}
@@ -1717,6 +1975,30 @@
   }
 
   function renderChaptersTab(body) {
+    const isSandbox = state.mode === "game" && state.tutorialStep === 0;
+    const dateCards = DT.map((ev) => {
+      const ch = D.characters[ev.cid];
+      const aff = ch ? getAffection(ch) : 0;
+      const unlocked = isSandbox || aff >= ev.threshold || state.watchedDates.includes(ev.id) || state.pendingDates.includes(ev.id);
+      const watched = state.watchedDates.includes(ev.id);
+      const thumb = D.cgs[ev.cg] || "";
+      const tag = watched
+        ? "✓ 已看过"
+        : aff >= ev.threshold
+        ? "★ 已解锁"
+        : isSandbox
+        ? "沙盒直看"
+        : `需 ${ev.tier} ♥${ev.threshold}`;
+      return `
+        <button class="date-invite-card" ${unlocked ? `onclick="playDateEvent('${ev.id}')"` : 'disabled style="opacity:0.55;cursor:not-allowed"'}>
+          <img class="date-thumb ${unlocked ? "" : "locked"}" src="${thumb}" alt="${ev.title}">
+          <div class="date-meta">
+            <b>${ch ? ch.name : ""} · 《${ev.title}》 <span style="color:var(--gold);font-weight:700;font-size:11px">[${tag}]</span></b>
+            <span>${ev.tier} ♥${ev.threshold} · ${ev.place}</span>
+          </div>
+        </button>`;
+    }).join("");
+
     const chList = D.calendar
       .map(
         (c, idx) => `
@@ -1743,6 +2025,12 @@
       </div>
       <div class="op-box">
         <div class="op-title">
+          <span class="op-title-left">💌 好感约会剧情（8 张专属 CG） ${infoTip("好感关口约会", "任意女主好感达到 Lv.2(♥30) 与 Lv.3(♥55) 即自动解锁出门约会剧情与全屏新插图；沙盒模式下也可直接点开预览。")}</span>
+        </div>
+        <div class="date-gallery-grid">${dateCards}</div>
+      </div>
+      <div class="op-box">
+        <div class="op-title">
           <span class="op-title-left">🌸 跨年露台结局 ${infoTip("结局直达", "直接看跨年演出结束后，三楼露台上的四位店员个人结局。")}</span>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
@@ -1762,6 +2050,7 @@
 
   window.switchSideTab = function (tab) {
     state.sideTab = tab;
+    state.drawerOpen = true;
     renderAll();
   };
 

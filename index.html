@@ -7,12 +7,12 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>拯救亚比妹妹——仆咖经营日记</title>
-  <link rel="stylesheet" href="game_style.css?v=v1796006605">
+  <link rel="stylesheet" href="game_style.css?v=v1796007660">
 </head>
 <body>
   <!-- ==================== TITLE SCREEN OVERLAY ==================== -->
   <div id="title-screen" class="title-screen">
-    <img class="title-bg" src="game_assets/cg_prologue_alley_404.jpg?v=v1796006605" alt="404女仆喫茶雨夜门头">
+    <img class="title-bg" src="game_assets/cg_prologue_alley_404.jpg?v=v1796007660" alt="404女仆喫茶雨夜门头">
     <div class="title-vignette"></div>
     <div class="title-card">
       <span class="title-kicker">NARRATIVE × MAID CAFE &amp; LIVEHOUSE SIMULATOR</span>
@@ -25,31 +25,31 @@
       <div class="title-cast">
         <div class="title-cast-item">
           <span class="info-tip" data-tip-title="陆沉 · 店长" data-tip="前互联网架构师，三十岁裸辞，把积蓄全押在这间后巷旧店上。平时话不多，遇事能扛。">!</span>
-          <img src="game_assets/char_luchen_base.jpg?v=v1796006605" alt="陆沉">
+          <img src="game_assets/char_luchen_base.jpg?v=v1796007660" alt="陆沉">
           <b>陆沉</b>
           <span>店长 · 前大厂架构师</span>
         </div>
         <div class="title-cast-item">
           <span class="info-tip" data-tip-title="林真昼 · NO.01" data-tip="原本是省重点的理科尖子生，2F 拍切担当。心算很快，嘴硬又极怕出错被赶走。">!</span>
-          <img src="game_assets/char_mahiru_base.jpg?v=v1796006605" alt="林真昼">
+          <img src="game_assets/char_mahiru_base.jpg?v=v1796007660" alt="林真昼">
           <b>林真昼</b>
           <span>拍切担当</span>
         </div>
         <div class="title-cast-item">
           <span class="info-tip" data-tip-title="白石零音 · NO.02" data-tip="B1 舞台的视觉系主唱，唱功很硬；台下戴五百度近视眼镜，进厨房必翻车。">!</span>
-          <img src="game_assets/char_reine_base.jpg?v=v1796006605" alt="白石零音">
+          <img src="game_assets/char_reine_base.jpg?v=v1796007660" alt="白石零音">
           <b>白石零音</b>
           <span>地下主唱</span>
         </div>
         <div class="title-cast-item">
           <span class="info-tip" data-tip-title="陈琥珀 · NO.03" data-tip="后厨和缝纫机一把抓，每天下午还要去医院给外婆送饭，习惯替别人兜底。">!</span>
-          <img src="game_assets/char_kohaku_base.jpg?v=v1796006605" alt="陈琥珀">
+          <img src="game_assets/char_kohaku_base.jpg?v=v1796007660" alt="陈琥珀">
           <b>陈琥珀</b>
           <span>主厨兼裁缝</span>
         </div>
         <div class="title-cast-item">
           <span class="info-tip" data-tip-title="苏千禧 · NO.04" data-tip="常年缩在吧台最里头的帘子后，线下怕生，但画图、剪片和玩梗很有一套。">!</span>
-          <img src="game_assets/char_millie_base.jpg?v=v1796006605" alt="苏千禧">
+          <img src="game_assets/char_millie_base.jpg?v=v1796007660" alt="苏千禧">
           <b>苏千禧</b>
           <span>宣发与杂务</span>
         </div>
@@ -139,17 +139,20 @@
           <span class="info-tip" data-tip-title="四期实扣房租" data-tip="W2(¥12k)、W5(¥18k)、W8(¥24k)、W12(¥32k) 四个交租日打烊后实扣房租（合计 ¥86,000）。若出现缺口会由陆沉垫付记账并计入违约，不影响剧情推进但会影响跨年总评。">!</span>
         </div>
         <div class="stat-chip">粉丝 <b id="hud-fans">320</b></div>
+        <button class="hud-btn date-pill" id="hud-date-btn" style="display:none" onclick="openNextPendingDate()">💌 约会邀请</button>
+        <button class="hud-btn drawer-cta" id="hud-ops-btn" onclick="toggleDrawer('ops')">📋 经营</button>
+        <button class="hud-btn" id="hud-phone-btn" onclick="toggleDrawer('phone')">📱 手机</button>
         <button class="hud-btn guide" onclick="toggleGuideModal(true)">📘 玩法</button>
-        <button class="hud-btn" onclick="switchSideTab('chapters')">🎬 章节</button>
+        <button class="hud-btn" onclick="toggleDrawer('chapters')">🎬 章节</button>
         <button class="hud-btn" onclick="nextDay()">次日 ⏭</button>
       </div>
     </header>
 
-    <!-- Main Workspace -->
-    <main class="workspace">
+    <!-- Main Workspace (100% Fullscreen Stage + Floating Ops Drawer) -->
+    <main id="workspace" class="workspace">
       <!-- Left Galgame & CG Visual Stage -->
       <section class="stage-wrap" onclick="onStageClick(event)">
-        <img id="stage-bg" class="stage-bg" src="game_assets/bg_1f_maid_cafe.jpg?v=v1796006605" alt="场景背景">
+        <img id="stage-bg" class="stage-bg" src="game_assets/bg_1f_maid_cafe.jpg?v=v1796007660" alt="场景背景">
         <div id="sprite-layer" class="sprite-layer"></div>
         <img id="stage-cg" class="stage-cg" src="" alt="剧情CG">
 
@@ -182,17 +185,21 @@
           </div>
           <div class="gal-footer">
             <span id="gal-progress">1 / 12</span>
-            <span class="next-indicator" id="gal-next-hint">▼ 点击继续</span>
+            <div class="gal-footer-right">
+              <button class="gal-open-ops-btn" id="gal-open-ops-btn" style="display:none" onclick="event.stopPropagation(); setDrawerOpen(true)">📋 打开经营面板 ▸</button>
+              <span class="next-indicator" id="gal-next-hint">▼ 点击继续</span>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- Right Operations & Phone Panel -->
-      <aside class="side-panel">
+      <!-- Floating Right Operations & Phone Drawer -->
+      <aside id="side-panel" class="side-panel">
         <div class="side-tabs">
           <div class="side-tab active" data-tab="ops" onclick="switchSideTab('ops')">📋 经营</div>
-          <div class="side-tab" data-tab="phone" onclick="switchSideTab('phone')">📱 手机</div>
+          <div class="side-tab" data-tab="phone" onclick="switchSideTab('phone')">📱 手机 <span id="tab-phone-badge" class="tab-badge" style="display:none"></span></div>
           <div class="side-tab" data-tab="chapters" onclick="switchSideTab('chapters')">🎬 章节</div>
+          <button class="side-close-btn" onclick="setDrawerOpen(false)" title="收起面板，全屏看剧情">✕</button>
         </div>
         <div class="side-body" id="side-body"></div>
       </aside>
@@ -202,14 +209,15 @@
   <!-- Global Floating Tooltip for (!) Info Icons -->
   <div id="global-tooltip"></div>
 
-  <script src="game_data.js?v=v1796006605"></script>
-  <script src="game_wechat.js?v=v1796006605"></script>
-  <script src="game_story.js?v=v1796006605"></script>
-  <script src="three.min.js?v=v1796006605"></script>
-  <script src="chibi_textures.js?v=v1796006605"></script>
-  <script src="cafe_sim_3d.js?v=v1796006605"></script>
-  <script src="live2d_textures.js?v=v1796006605"></script>
-  <script src="live2d_stage.js?v=v1796006605"></script>
-  <script src="game_engine.js?v=v1796006605"></script>
+  <script src="game_data.js?v=v1796007660"></script>
+  <script src="game_wechat.js?v=v1796007660"></script>
+  <script src="game_dates.js?v=v1796007660"></script>
+  <script src="game_story.js?v=v1796007660"></script>
+  <script src="three.min.js?v=v1796007660"></script>
+  <script src="chibi_textures.js?v=v1796007660"></script>
+  <script src="cafe_sim_3d.js?v=v1796007660"></script>
+  <script src="live2d_textures.js?v=v1796007660"></script>
+  <script src="live2d_stage.js?v=v1796007660"></script>
+  <script src="game_engine.js?v=v1796007660"></script>
 </body>
 </html>
