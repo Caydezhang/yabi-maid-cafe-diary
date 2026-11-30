@@ -35,7 +35,8 @@ window.GAME_DATA = {
       stress: 68,
       bond: 20,
       capUnlocked: false,
-      onDuty: true
+      onDuty: true,
+      forcedRest: false
     },
     reine: {
       id: "reine",
@@ -55,7 +56,8 @@ window.GAME_DATA = {
       stress: 30,
       bond: 15,
       capUnlocked: false,
-      onDuty: true
+      onDuty: true,
+      forcedRest: false
     },
     kohaku: {
       id: "kohaku",
@@ -75,7 +77,8 @@ window.GAME_DATA = {
       stress: 15,
       bond: 25,
       capUnlocked: false,
-      onDuty: true
+      onDuty: true,
+      forcedRest: false
     },
     millie: {
       id: "millie",
@@ -95,7 +98,8 @@ window.GAME_DATA = {
       stress: 25,
       bond: 20,
       capUnlocked: false,
-      onDuty: true
+      onDuty: true,
+      forcedRest: false
     },
     luchen: {
       id: "luchen",
@@ -113,7 +117,7 @@ window.GAME_DATA = {
     1: {
       step: "引导 1 / 6 · 早会排班",
       title: "点真昼右上角设为【休假】，或直接点确认出勤",
-      detail: "• 🔵 疲劳：干活和演出累积；🌸 压力：拍切营业累积。\n• 设为【★休假】的店员当天疲劳与压力全部清零。\n• 真昼今天压力偏高，可以先放她休一天，或晚上留店陪她聊聊。",
+      detail: "• 🔵 疲劳：干活和演出累积（每晚睡觉自然回体 20%）；🌸 压力：拍切与熬夜累积。\n• 设为【★休假】的店员当天双状态清零；次日默认自动恢复出勤。\n• 出勤人数影响客容量（4人 108% / 3人 98% / 2人 82% / 1人 55%）；状态达到 80% 会降效，达到 90%/95% 次日强制病休并赔付 ¥2,500。",
       highlightSelector: "#btn-confirm-roster"
     },
     2: {
@@ -125,25 +129,25 @@ window.GAME_DATA = {
     3: {
       step: "引导 3 / 6 · ② 下午营业",
       title: "选下午重心：1F 稳赚餐食，或 2F 高收益拍切",
-      detail: "• 1F 点餐：看美食力，收入稳定，不增加压力。\n• 2F 拍切：看饭撒力，来钱最快，但长时间营业会攒压力。",
+      detail: "• 1F 点餐：看美食力，收入稳健，压力仅微涨 4%。\n• 2F 拍切：看饭撒力，来钱最快，但连轴假笑营业会攒 34% 压力。",
       highlightSelector: ".op-list"
     },
     4: {
       step: "引导 4 / 6 · ③ 晚间演出",
       title: "安排今晚 B1 舞台的演出形式",
-      detail: "• 晚场看【唱跳力】，赚门票钱的同时涨粉丝。\n• 选【B. 全员乐队场】虽然累一点，但能帮全员降 20% 压力。",
+      detail: "• 晚场看【唱跳力】，赚门票钱的同时涨粉丝。\n• 全员乐队场票房最高但耗 24% 体力；状态吃紧时可选不插电慢歌夜回血减压。",
       highlightSelector: ".op-list"
     },
     5: {
       step: "引导 5 / 6 · ④ 打烊后",
-      title: "发一条宣发动态，或点 ★ 留店看真昼雨夜剧情",
-      detail: "• 宣发选项：发图文或演出切片，次日客流收益提升 35%～45%。\n• ★ 留店选项：打烊后独处剧情，直接清零压力并解锁全屏 CG。",
+      title: "选宣发给明天拉客，或点 ★ 留店减压看真昼 CG",
+      detail: "• 宣发选项：发小红书次日 +28%（微减压）；熬夜剪视频次日 +40%（压力 +8%）。\n• ★ 留店选项：打烊后独处谈心，全员大降 45% 压力并解锁 CG，但今晚不发宣发（次日无流量倍率）。",
       highlightSelector: ".op-list"
     },
     6: {
       step: "引导 6 / 6 · 睡前手机",
       title: "回一条微信消息减压，再点【🌙 关灯睡觉】",
-      detail: "• 压力高的店员半夜会在微信发消息又撤回。\n• 顺着她的话回一句，能直接降 35% 压力并加羁绊。",
+      detail: "• 压力最高的店员半夜会在微信发消息又撤回。\n• 顺着她的话回一句，能直接降 25% 压力并加羁绊。\n• 遇到标注「交租日」的日程，睡前会自动实扣当期房租。",
       highlightSelector: "#wx-reply-box"
     }
   },
@@ -154,26 +158,29 @@ window.GAME_DATA = {
       weekLabel: "W1 · 周一 (10/07)",
       title: "试营业首日",
       rentGoal: 12000,
+      payRent: false,
       specialId: "opening_day",
-      shortHint: "★ 试营业第一天",
-      specialHint: "试营业首日：按早会、备场、营业、演出走完一天流程。真昼初始压力偏高，记得照顾她的状态。"
+      shortHint: "★ 试营业首日 · W2 交租 ¥12,000",
+      specialHint: "试营业首日：按早会、备场、营业、演出走完一天流程。下一日程 W2 打烊后将实扣首期房租 ¥12,000。"
     },
     {
       dayIndex: 1,
       weekLabel: "W2 · 周六 (10/15)",
       title: "一模出分日 · 《零分次品》",
       rentGoal: 12000,
+      payRent: true,
       specialId: "exam_duet",
-      shortHint: "★ 碎卷换草莓奶 & 新歌首演",
-      specialHint: "全市高三一模出分日：下午开放「碎试卷换半价饮料」，晚上解锁零音与真昼合作的《零分次品》首演。"
+      shortHint: "💳 本日交租 ¥12,000 · 碎卷活动 & 新歌首演",
+      specialHint: "首期房租结算日（打烊后实扣 ¥12,000）：下午开放「碎试卷换半价饮料」，晚上解锁零音与真昼合作的《零分次品》首演。"
     },
     {
       dayIndex: 2,
       weekLabel: "W4 · 周四 (10/24)",
       title: "★ 真昼生日",
       rentGoal: 18000,
+      payRent: false,
       specialId: "mahiru_bday",
-      shortHint: "★ 生日限定全天活动",
+      shortHint: "★ 生日限定全天活动 · W5 交租 ¥18,000",
       specialHint: "林真昼生日：全天解锁生日限定安排（偷偷布置大厅、手写生日拍立得、打烊后的第二个小蛋糕）。"
     },
     {
@@ -181,17 +188,19 @@ window.GAME_DATA = {
       weekLabel: "W5 · 周四 (10/31)",
       title: "★ 万圣节夜场",
       rentGoal: 18000,
+      payRent: true,
       specialId: "halloween",
-      shortHint: "★ 万圣变装演出",
-      specialHint: "万圣节当晚：B1 开放变装特别场，千禧也会破例披着床单走出吧台给观众发糖。"
+      shortHint: "💳 本日交租 ¥18,000 · 万圣变装演出",
+      specialHint: "第二期房租结算日（打烊后实扣 ¥18,000）：万圣节当晚 B1 开放变装特别场，千禧也会破例披着床单走出吧台给观众发糖。"
     },
     {
       dayIndex: 4,
       weekLabel: "W6 · 周六 (11/09)",
       title: "★ 台风夜",
       rentGoal: 24000,
+      payRent: false,
       specialId: "typhoon_kohaku",
-      shortHint: "★ 第二幕：台风倒灌 B1",
+      shortHint: "★ 第二幕：台风倒灌 B1 · W8 交租 ¥24,000",
       specialHint: "台风登陆，雨水倒灌地下室。硬撑的琥珀烧到 39.5 度，店员们也无意间翻出了陆沉的旧病历与合同。"
     },
     {
@@ -199,27 +208,30 @@ window.GAME_DATA = {
       weekLabel: "W8 · 周四 (11/21)",
       title: "★ 折断的工牌",
       rentGoal: 24000,
+      payRent: true,
       specialId: "break_badge",
-      shortHint: "★ 第三幕：暴雨夜访客",
-      specialHint: "真昼的母亲雨夜闯进店里抓人，陆沉当场折断了自己的旧大厂工牌。"
+      shortHint: "💳 本日交租 ¥24,000 · 第三幕暴雨夜访客",
+      specialHint: "第三期房租结算日（打烊后实扣 ¥24,000）：真昼的母亲雨夜闯进店里抓人，陆沉当场折断了自己的旧大厂工牌。"
     },
     {
       dayIndex: 6,
       weekLabel: "W11 · 周六 (12/20)",
       title: "★ 谁也不许退场",
       rentGoal: 32000,
+      payRent: false,
       specialId: "reine_rebel",
-      shortHint: "★ 第四幕：全网直播场",
-      specialHint: "四个人把打算独自顶下违约金的陆沉堵在店里；次日全网直播，零音当场扯掉了强塞的甜美罩衫。"
+      shortHint: "★ 第四幕：全网直播场 · 跨夜交租 ¥32,000",
+      specialHint: "四个人把打算独自顶下违约金的陆沉堵在店里；次日全网直播，零音当场扯掉了强塞的甜美罩衫。下个日程就是最终结算日。"
     },
     {
       dayIndex: 7,
       weekLabel: "W12 · 跨夜 (12/31)",
       title: "★ 跨年夜与露台",
       rentGoal: 32000,
+      payRent: true,
       specialId: "new_year_finale",
-      shortHint: "★ 终幕：千人场与个人结局",
-      specialHint: "九十天到期，跨年场顺利落幕。零点前去三楼露台，进入四位店员各自的结局剧情。"
+      shortHint: "💳 最终交租 ¥32,000 · 千人场与个人结局",
+      specialHint: "九十天最终结算日（打烊后实扣尾期房租 ¥32,000 并考核千人粉丝目标）：演出落幕后登上三楼露台，进入个人结局。"
     }
   ],
 
@@ -231,13 +243,14 @@ window.GAME_DATA = {
         chips: [
           { text: "美食 +12", tone: "gold" },
           { text: "疲劳 +10%", tone: "blue" },
+          { text: "压力 -4%", tone: "green" },
           { text: "★ 专属CG", tone: "pink" }
         ],
-        desc: "琥珀带零音试做新饮品，拉高全队美食力，触发微波炉翻车专属 CG，顺带降 5% 压力。",
+        desc: "琥珀带零音试做新饮品，拉高全队美食力，触发微波炉翻车专属 CG，顺带降 4% 压力。",
         stat: "food",
         gain: 12,
         fatigue: 10,
-        stress: -5,
+        stress: -4,
         storyKey: "train_microwave"
       },
       {
@@ -245,13 +258,14 @@ window.GAME_DATA = {
         name: "B. B1 声乐合练",
         chips: [
           { text: "唱跳 +12", tone: "gold" },
-          { text: "疲劳 +15%", tone: "blue" }
+          { text: "疲劳 +14%", tone: "blue" },
+          { text: "压力 +4%", tone: "pink" }
         ],
-        desc: "零音带真昼抠节拍和换气点，提升全队唱跳力，触发排练室日常对话。",
+        desc: "零音带真昼抠节拍和换气点，大幅提升全队唱跳力，高强度排练会微涨 4% 压力。",
         stat: "stage",
         gain: 12,
-        fatigue: 15,
-        stress: 0,
+        fatigue: 14,
+        stress: 4,
         storyKey: "train_breath"
       },
       {
@@ -259,14 +273,13 @@ window.GAME_DATA = {
         name: "C. 2F 镜头对练",
         chips: [
           { text: "饭撒 +12", tone: "gold" },
-          { text: "疲劳 +8%", tone: "blue" },
-          { text: "压力 -5%", tone: "green" }
+          { text: "疲劳 +8%", tone: "blue" }
         ],
-        desc: "真昼教千禧怎么躲在掌机后头自然看镜头，提升饭撒力，顺带松弛一下心情。",
+        desc: "真昼教千禧怎么躲在掌机后头自然看镜头，提升饭撒力，节奏轻松不攒压力。",
         stat: "charm",
         gain: 12,
         fatigue: 8,
-        stress: -5,
+        stress: 0,
         storyKey: "train_cheki"
       },
       {
@@ -274,14 +287,14 @@ window.GAME_DATA = {
         name: "D. 改宽松演出服",
         chips: [
           { text: "社媒 +10", tone: "gold" },
-          { text: "压力 -10%", tone: "green" },
-          { text: "疲劳 +5%", tone: "blue" }
+          { text: "压力 -12%", tone: "green" },
+          { text: "疲劳 +6%", tone: "blue" }
         ],
-        desc: "琥珀帮真昼把勒胃的腰线暗褶放宽半寸，提升社媒表现，全员压力 -10%。",
+        desc: "琥珀帮真昼把勒胃的腰线暗褶放宽半寸，提升社媒表现，全员压力 -12%。",
         stat: "social",
         gain: 10,
-        fatigue: 5,
-        stress: -10,
+        fatigue: 6,
+        stress: -12,
         storyKey: "train_dress"
       },
       {
@@ -296,7 +309,7 @@ window.GAME_DATA = {
         desc: "趁真昼出去买草莓，大家在店里挂气球装灯带，全员压力 -15%。",
         stat: "charm",
         gain: 15,
-        fatigue: 5,
+        fatigue: 6,
         stress: -15,
         storyKey: "special_bday_morning"
       }
@@ -307,45 +320,45 @@ window.GAME_DATA = {
         id: "a_food",
         name: "A. 1F 餐食与招牌特调",
         chips: [
-          { text: "预计 +¥2,600", tone: "gold" },
+          { text: "基准 ¥3,100", tone: "gold" },
           { text: "看美食力", tone: "purple" },
-          { text: "压力 +0%", tone: "green" }
+          { text: "压力 +4%", tone: "green" }
         ],
-        desc: "主推蛋包饭和特调饮品，按美食力结算。耗 12% 体力，不会额外攒压力。",
+        desc: "主推蛋包饭和特调饮品，按美食力稳健结算。耗 12% 体力，压力只微涨 4%。",
         stat: "food",
-        baseMoney: 2600,
+        baseMoney: 3100,
         fatigue: 12,
-        stress: 0,
+        stress: 4,
         storyKey: "af_omurice"
       },
       {
         id: "a_cheki",
         name: "B. 2F 单人拍切加场",
         chips: [
-          { text: "预计 +¥4,200", tone: "gold" },
+          { text: "基准 ¥4,800", tone: "gold" },
           { text: "看饭撒力", tone: "purple" },
-          { text: "压力 +28%", tone: "pink" }
+          { text: "压力 +34%", tone: "pink" }
         ],
-        desc: "交房租最快的办法，按饭撒力高倍率结算，但连轴假笑营业会让压力上涨 28%。",
+        desc: "凑房租最快的办法，按饭撒力高倍率结算，但连轴假笑营业会让压力大涨 34%。",
         stat: "charm",
-        baseMoney: 4200,
-        fatigue: 10,
-        stress: 28,
+        baseMoney: 4800,
+        fatigue: 12,
+        stress: 34,
         storyKey: "af_cheki_rush"
       },
       {
         id: "a_cp",
         name: "C. 双人合影特典",
         chips: [
-          { text: "预计 +¥3,600", tone: "gold" },
-          { text: "压力 +12%", tone: "pink" },
-          { text: "氛围轻松", tone: "green" }
+          { text: "基准 ¥4,000", tone: "gold" },
+          { text: "压力 +16%", tone: "pink" },
+          { text: "风险折中", tone: "green" }
         ],
-        desc: "真昼和零音搭档接合影，两个人互相分担气氛，压力只涨 12%。",
+        desc: "真昼和零音搭档接合影，两个人互相分担气氛，收入与压力都比较均衡。",
         stat: "charm",
-        baseMoney: 3600,
+        baseMoney: 4000,
         fatigue: 10,
-        stress: 12,
+        stress: 16,
         storyKey: "af_cp_cheki"
       },
       {
@@ -353,15 +366,15 @@ window.GAME_DATA = {
         specialFor: "exam_duet",
         name: "★ 碎试卷换半价草莓奶",
         chips: [
-          { text: "预计 +¥4,800", tone: "gold" },
-          { text: "压力 -20%", tone: "green" },
+          { text: "基准 ¥5,200", tone: "gold" },
+          { text: "压力 -12%", tone: "green" },
           { text: "★ 一模限定", tone: "pink" }
         ],
-        desc: "门口摆上碎纸机，学生带考砸的卷子来碎掉就半价，人气爆棚且全员减压 20%。",
+        desc: "门口摆上碎纸机，学生带考砸的卷子来碎掉就半价，人气爆棚且全员减压 12%。",
         stat: "charm",
-        baseMoney: 4800,
+        baseMoney: 5200,
         fatigue: 10,
-        stress: -20,
+        stress: -12,
         storyKey: "special_exam_shred"
       },
       {
@@ -369,15 +382,15 @@ window.GAME_DATA = {
         specialFor: "mahiru_bday",
         name: "★ 真昼生日手写拍立得",
         chips: [
-          { text: "预计 +¥6,500", tone: "gold" },
-          { text: "压力 -10%", tone: "green" },
+          { text: "基准 ¥6,600", tone: "gold" },
+          { text: "压力 -8%", tone: "green" },
           { text: "★ 生日限定", tone: "pink" }
         ],
         desc: "生日限定场，熟客排到楼梯口，真昼破例用右手一笔一划写满背面寄语。",
         stat: "charm",
-        baseMoney: 6500,
+        baseMoney: 6600,
         fatigue: 12,
-        stress: -10,
+        stress: -8,
         storyKey: "special_bday_afternoon"
       }
     ],
@@ -387,43 +400,44 @@ window.GAME_DATA = {
         id: "e_solo",
         name: "A. 零音摇滚专场",
         chips: [
-          { text: "预计 +¥3,400", tone: "gold" },
+          { text: "基准 ¥3,900", tone: "gold" },
           { text: "看唱跳力", tone: "purple" },
-          { text: "疲劳 +18%", tone: "blue" }
+          { text: "疲劳 +16%", tone: "blue" },
+          { text: "压力 +10%", tone: "pink" }
         ],
-        desc: "零音扛主唱，其余人看吧台卖酒水。按唱跳力结算票房和新增粉丝。",
+        desc: "零音扛主唱，其余人看吧台卖酒水。按唱跳力结算票房和新增粉丝，节奏偏紧凑。",
         stat: "stage",
-        baseMoney: 3400,
-        fatigue: 18,
-        stress: 5,
+        baseMoney: 3900,
+        fatigue: 16,
+        stress: 10,
         storyKey: "ev_reine_solo"
       },
       {
         id: "e_full_band",
         name: "B. 全员乐队场",
         chips: [
-          { text: "预计 +¥5,000", tone: "gold" },
-          { text: "压力 -20%", tone: "green" },
-          { text: "疲劳 +25%", tone: "blue" }
+          { text: "基准 ¥5,400", tone: "gold" },
+          { text: "疲劳 +24%", tone: "blue" },
+          { text: "压力 -6%", tone: "green" }
         ],
-        desc: "四个人一起上台，票房和涨粉都很可观。虽耗 25% 体力，但唱完能降 20% 压力。",
+        desc: "四个人一起上台，票房和涨粉最可观。消耗 24% 体力，演完能小幅释放 6% 压力。",
         stat: "stage",
-        baseMoney: 5000,
-        fatigue: 25,
-        stress: -20,
+        baseMoney: 5400,
+        fatigue: 24,
+        stress: -6,
         storyKey: "ev_full_live"
       },
       {
         id: "e_unplugged",
         name: "C. 不插电慢歌夜",
         chips: [
-          { text: "预计 +¥2,800", tone: "gold" },
+          { text: "基准 ¥3,300", tone: "gold" },
           { text: "疲劳 +8%", tone: "blue" },
           { text: "压力 -15%", tone: "green" }
         ],
-        desc: "搬高脚凳坐着弹木吉他，消耗低、气氛松弛，适合大伙儿连轴转之后缓口气。",
+        desc: "搬高脚凳坐着弹木吉他，消耗最低且大降 15% 压力，适合连轴转之后稳住状态。",
         stat: "stage",
-        baseMoney: 2800,
+        baseMoney: 3300,
         fatigue: 8,
         stress: -15,
         storyKey: "ev_unplugged"
@@ -433,15 +447,15 @@ window.GAME_DATA = {
         specialFor: "exam_duet",
         name: "★ 首演《零分次品》",
         chips: [
-          { text: "预计 +¥6,200", tone: "gold" },
-          { text: "压力 -30%", tone: "green" },
+          { text: "基准 ¥6,400", tone: "gold" },
+          { text: "压力 -18%", tone: "green" },
           { text: "★ 高潮CG", tone: "pink" }
         ],
         desc: "零音把真昼备忘录里的字谱成了新歌，两人同台首演，解锁专属舞台 CG。",
         stat: "stage",
-        baseMoney: 6200,
-        fatigue: 20,
-        stress: -30,
+        baseMoney: 6400,
+        fatigue: 18,
+        stress: -18,
         storyKey: "act1_climax_duet"
       },
       {
@@ -449,15 +463,15 @@ window.GAME_DATA = {
         specialFor: "halloween",
         name: "★ 万圣节变装专场",
         chips: [
-          { text: "预计 +¥7,200", tone: "gold" },
-          { text: "压力 -20%", tone: "green" },
+          { text: "基准 ¥7,200", tone: "gold" },
+          { text: "压力 -12%", tone: "green" },
           { text: "★ 万圣限定", tone: "pink" }
         ],
         desc: "万圣夜特别演出，千禧披着床单发糖，全场气氛拉满。",
         stat: "stage",
         baseMoney: 7200,
-        fatigue: 20,
-        stress: -20,
+        fatigue: 18,
+        stress: -12,
         storyKey: "special_halloween_live"
       }
     ],
@@ -467,37 +481,37 @@ window.GAME_DATA = {
         id: "n_rain_stay",
         name: "★ 21:30 留店：雨夜吧台",
         chips: [
-          { text: "压力清零", tone: "green" },
-          { text: "次日 +35%", tone: "gold" },
+          { text: "全员压力 -45%", tone: "green" },
+          { text: "次日无倍率", tone: "blue" },
           { text: "★ 专属CG", tone: "pink" }
         ],
-        desc: "打烊后留下来陪真昼收拾账本、喝杯热草莓奶，解锁雨夜全屏 CG，压力直接清零。",
-        buffNext: 1.35,
-        stressDelta: -100,
+        desc: "打烊后留下来陪真昼收拾账本、喝杯热草莓奶，全员降 45% 压力并解锁雨夜 CG（今晚不发宣发，明天无流量加成）。",
+        buffNext: 1.0,
+        stressDelta: -45,
         storyKey: "stay_mahiru_rain"
       },
       {
         id: "n_red",
         name: "A. 发小红书图文",
         chips: [
-          { text: "次日 +35%", tone: "gold" },
-          { text: "压力 -15%", tone: "green" }
+          { text: "次日 +28%", tone: "gold" },
+          { text: "压力 -5%", tone: "green" }
         ],
-        desc: "整理今天的特调和穿搭照片发出去，明天营业收益提升 35%。",
-        buffNext: 1.35,
-        stressDelta: -15,
+        desc: "整理今天的特调和穿搭照片发出去，明天营业收益提升 28%，顺带微降 5% 压力。",
+        buffNext: 1.28,
+        stressDelta: -5,
         storyKey: "night_red_interaction"
       },
       {
         id: "n_video",
-        name: "B. 剪演出片段发视频",
+        name: "B. 熬夜剪演出切片",
         chips: [
-          { text: "次日 +45%", tone: "gold" },
-          { text: "压力 -20%", tone: "green" }
+          { text: "次日 +40%", tone: "gold" },
+          { text: "压力 +8%", tone: "pink" }
         ],
-        desc: "千禧剪一段今晚 B1 副歌切片传同城，明天收益提升 45%，顺带降 20% 压力。",
-        buffNext: 1.45,
-        stressDelta: -20,
+        desc: "千禧熬夜剪 B1 副歌切片传同城，明天收益大涨 40%，但连轴加班会让全员多攒 8% 压力。",
+        buffNext: 1.4,
+        stressDelta: 8,
         storyKey: "night_wx_group"
       },
       {
@@ -505,13 +519,13 @@ window.GAME_DATA = {
         specialFor: "mahiru_bday",
         name: "★ 22:30 留店：第二个小蛋糕",
         chips: [
-          { text: "压力清零", tone: "green" },
-          { text: "次日 +50%", tone: "gold" },
+          { text: "全员压力 -60%", tone: "green" },
+          { text: "次日 +20%", tone: "gold" },
           { text: "★ 生日CG", tone: "pink" }
         ],
-        desc: "人群散场后，把刮掉厚奶油的草莓方盒和备用钥匙交给真昼，解锁生日专属 CG。",
-        buffNext: 1.5,
-        stressDelta: -100,
+        desc: "人群散场后，把刮掉厚奶油的草莓方盒和备用钥匙交给真昼，解锁生日专属 CG，全员大降 60% 压力。",
+        buffNext: 1.2,
+        stressDelta: -60,
         storyKey: "stay_mahiru_bday"
       }
     ]

@@ -2,6 +2,10 @@
   const D = window.GAME_DATA;
   const S = window.GAME_STORIES;
 
+  const STAFF_IDS = ["mahiru", "reine", "kohaku", "millie"];
+  const STAFF_MULT = [0.0, 0.55, 0.82, 0.98, 1.08];
+  const INITIAL_CHARS = JSON.parse(JSON.stringify(D.characters));
+
   const state = {
     mode: "title", // title | prologue | game
     tutorialStep: 0, // 0 = off, 1..6 = active step
@@ -11,6 +15,11 @@
     money: 4500,
     fans: 320,
     nextBuff: 1.0,
+    rentDefaults: 0,
+    totalBreakdowns: 0,
+    rentSettledToday: false,
+    lastDayBreakdowns: [],
+    lastRentNotice: "",
     sideTab: "ops",
     activeStory: null,
     lineIdx: 0,
@@ -20,6 +29,30 @@
     currentVoiceUrl: null,
     stageView: "l2d" // "3d" | "l2d"
   };
+
+  function resetRunState() {
+    STAFF_IDS.forEach((cid) => {
+      Object.assign(D.characters[cid], JSON.parse(JSON.stringify(INITIAL_CHARS[cid])));
+    });
+    state.dayIdx = 0;
+    state.phase = "roster";
+    state.money = 4500;
+    state.fans = 320;
+    state.nextBuff = 1.0;
+    state.rentDefaults = 0;
+    state.totalBreakdowns = 0;
+    state.rentSettledToday = false;
+    state.lastDayBreakdowns = [];
+    state.lastRentNotice = "";
+    state.wxReplied = false;
+  }
+
+  function effectiveSkill(c, stat) {
+    let val = typeof c[stat] === "number" ? c[stat] : 50;
+    if (c.fatigue >= 80) val *= 0.65;
+    if (c.stress >= 80) val *= 0.6;
+    return val;
+  }
 
   function applyStageView(viewMode) {
     state.stageView = viewMode;
@@ -188,6 +221,7 @@
   window.startGameMode = function (modeType) {
     const titleEl = document.getElementById("title-screen");
     if (titleEl) titleEl.classList.add("hidden");
+    resetRunState();
 
     if (modeType === "prologue") {
       state.mode = "prologue";
@@ -198,8 +232,6 @@
       renderAll();
     } else if (modeType === "tutorial") {
       state.mode = "game";
-      state.dayIdx = 0;
-      state.phase = "roster";
       state.tutorialStep = 1;
       state.sideTab = "ops";
       playStory("opening_day");
@@ -208,8 +240,6 @@
     } else {
       // sandbox
       state.mode = "game";
-      state.dayIdx = 0;
-      state.phase = "roster";
       state.tutorialStep = 0;
       state.sideTab = "ops";
       playStory("opening_day");
@@ -224,9 +254,8 @@
   };
 
   window.finishPrologueToTutorial = function () {
+    resetRunState();
     state.mode = "game";
-    state.dayIdx = 0;
-    state.phase = "roster";
     state.tutorialStep = 1;
     state.sideTab = "ops";
     // Set Mahiru stress to 68% so player immediately sees how resting clears high stress
@@ -348,10 +377,14 @@
 
       ln.choices.forEach((ch) => {
         const btn = document.createElement("button");
-        btn.className = "gal-choice-btn";
+        btn.className = "gal-choice-btn" + (ch.primary ? " primary-cta" : "");
         btn.textContent = ch.label;
         btn.onclick = function (ev) {
           ev.stopPropagation();
+          if (typeof ch.action === "function") {
+            ch.action();
+            return;
+          }
           state.lineIdx = ch.nextLine;
           showCurrentLine();
         };
@@ -422,6 +455,7 @@
   window.toggleDuty = function (cid) {
     if (state.phase !== "roster") return;
     const ch = D.characters[cid];
+    if (!ch || ch.forcedRest) return; // Burned-out staff must take mandatory 1-day sick leave
     ch.onDuty = !ch.onDuty;
     if (window.CAFE_SIM_3D) window.CAFE_SIM_3D.syncWithGameState(state, D);
     renderAll();
@@ -429,15 +463,20 @@
 
   window.confirmRoster = function () {
     const restedNames = [];
-    ["mahiru", "reine", "kohaku", "millie"].forEach((cid) => {
+    const sickNames = [];
+    STAFF_IDS.forEach((cid) => {
       const ch = D.characters[cid];
       if (!ch.onDuty) {
+        if (ch.forcedRest) sickNames.push(ch.name);
+        else restedNames.push(ch.name);
         ch.fatigue = 0;
         ch.stress = 0;
-        restedNames.push(ch.name);
+        ch.forcedRest = false;
       }
     });
+    const activeCount = STAFF_IDS.filter((cid) => D.characters[cid].onDuty).length;
     state.phase = "morning";
+    state.lastDayBreakdowns = [];
     if (state.tutorialStep === 1) state.tutorialStep = 2;
     const day = curDay();
     const isMajorCgDay = ["typhoon_kohaku", "break_badge", "reine_rebel", "new_year_finale"].includes(day.specialId);
@@ -452,18 +491,27 @@
     } else if (day.specialId === "new_year_finale") {
       playStory("new_year_finale");
     } else {
+      const restSummary = [];
+      if (sickNames.length) restSummary.push(`${sickNames.join("、")} 病休调养`);
+      if (restedNames.length) restSummary.push(`${restedNames.join("、")} 今日休假`);
+      const effPct = Math.round((STAFF_MULT[activeCount] || 0) * 100);
       playStory(null, {
         bg: "cafe1f",
         loc: "1F · 早会结束 · 进入①备场",
-        sub: restedNames.length ? `${restedNames.join("、")} 今日休假（状态已清零）` : "今日全员出勤",
+        sub: restSummary.length
+          ? `${restSummary.join(" / ")} · 出勤 ${activeCount}/4（客容 ${effPct}%）`
+          : `今日全员出勤（客容 ${effPct}%）`,
         lines: [
           {
             speaker: "陆沉",
             sprites: ["luchen:normal", "kohaku:normal"],
             speaking: 0,
-            text: restedNames.length
-              ? `“${restedNames.join("、")}今天就回去歇着吧，手机关静音。剩下的人准备开早会，看看上午先练哪块。”`
-              : "“人都齐了。离正式开门还有两个钟头，先定一下上午的备场安排。”"
+            text:
+              activeCount === 0
+                ? "“行，今天干脆全员放假拉闸歇一天。明天满血回来再补营业额。”"
+                : restSummary.length
+                ? `“${restSummary.join("，")}，今天别碰手机也别惦记店里。剩下的 ${activeCount} 个人准备开门前的备场。”`
+                : "“人都齐了。离正式开门还有两个钟头，先定一下上午的备场安排。”"
           }
         ]
       });
@@ -475,11 +523,9 @@
     const opt = list.find((o) => o.id === optId);
     if (!opt) return;
 
-    const activeChars = ["mahiru", "reine", "kohaku", "millie"]
-      .map((id) => D.characters[id])
-      .filter((c) => c.onDuty);
+    const activeChars = STAFF_IDS.map((id) => D.characters[id]).filter((c) => c.onDuty);
+    const hMult = STAFF_MULT[activeChars.length] || 0;
 
-    const executedPhase = state.phase;
     if (state.phase === "morning") {
       activeChars.forEach((c) => {
         if (opt.stat && typeof c[opt.stat] === "number") {
@@ -492,12 +538,28 @@
       if (state.tutorialStep === 2) state.tutorialStep = 3;
       applyStageView("3d");
       if (window.CAFE_SIM_3D) window.CAFE_SIM_3D.syncWithGameState({ ...state, phase: "morning" }, D, optId);
-      if (opt.storyKey && S[opt.storyKey]) playStory(opt.storyKey);
+      if (activeChars.length === 0) {
+        playStory(null, {
+          bg: "cafe1f",
+          loc: "1F · 全员休假闭店",
+          sub: "今日无人排班 · 上午未训练",
+          lines: [
+            {
+              speaker: "旁白",
+              sprites: ["luchen:normal"],
+              speaking: 0,
+              text: "店里拉着卷帘门，陆沉独自核对完水电和进货单。既然今天全员放假，下午和晚上也会保持闭店状态。"
+            }
+          ]
+        });
+      } else if (opt.storyKey && S[opt.storyKey]) {
+        playStory(opt.storyKey);
+      }
     } else if (state.phase === "afternoon") {
-      const avgSkill =
-        activeChars.reduce((acc, c) => acc + (c[opt.stat] || 60), 0) /
-        Math.max(1, activeChars.length);
-      const earned = Math.round(opt.baseMoney * (0.75 + avgSkill / 180) * state.nextBuff);
+      const avgSkill = activeChars.length
+        ? activeChars.reduce((acc, c) => acc + effectiveSkill(c, opt.stat), 0) / activeChars.length
+        : 0;
+      const earned = Math.round(opt.baseMoney * (0.72 + avgSkill / 180) * hMult * state.nextBuff);
       state.money += earned;
       activeChars.forEach((c) => {
         c[opt.stat] = Math.min(100, c[opt.stat] + 4);
@@ -508,25 +570,82 @@
       if (state.tutorialStep === 3) state.tutorialStep = 4;
       applyStageView("3d");
       if (window.CAFE_SIM_3D) window.CAFE_SIM_3D.syncWithGameState({ ...state, phase: "afternoon" }, D, optId);
-      if (opt.storyKey && S[opt.storyKey]) playStory(opt.storyKey);
+      if (activeChars.length === 0) {
+        playStory(null, {
+          bg: "cafe1f",
+          loc: "1F · 休假闭店中",
+          sub: "午市营收 ¥0",
+          lines: [
+            {
+              speaker: "旁白",
+              sprites: ["luchen:normal"],
+              speaking: 0,
+              text: "门口挂着「今日店休」的木牌，零星有熟客透过玻璃朝里张望两眼便转身离开。午市营收 ¥0。"
+            }
+          ]
+        });
+      } else if (opt.storyKey && S[opt.storyKey]) {
+        playStory(opt.storyKey);
+      }
     } else if (state.phase === "evening") {
-      const avgStage =
-        activeChars.reduce((acc, c) => acc + c.stage, 0) / Math.max(1, activeChars.length);
-      const earned = Math.round(opt.baseMoney * (0.8 + avgStage / 160) * state.nextBuff);
+      const avgStage = activeChars.length
+        ? activeChars.reduce((acc, c) => acc + effectiveSkill(c, "stage"), 0) / activeChars.length
+        : 0;
+      const earned = Math.round(opt.baseMoney * (0.78 + avgStage / 160) * hMult * state.nextBuff);
       state.money += earned;
       state.fans += Math.round(earned / 35);
       state.nextBuff = 1.0;
+
+      const brokenNames = [];
       activeChars.forEach((c) => {
         c.stage = Math.min(100, c.stage + 5);
         c.fatigue = Math.max(0, Math.min(100, c.fatigue + opt.fatigue));
         c.stress = Math.max(0, Math.min(100, c.stress + opt.stress));
+        if (c.stress >= 90 || c.fatigue >= 95) {
+          c.forcedRest = true;
+          c.bond = Math.max(0, c.bond - 6);
+          state.money -= 2500;
+          state.totalBreakdowns++;
+          brokenNames.push(c.name);
+        }
       });
+      state.lastDayBreakdowns = brokenNames;
+
       state.phase = "night";
       state.wxReplied = false;
       if (state.tutorialStep === 4) state.tutorialStep = 5;
       applyStageView("3d");
       if (window.CAFE_SIM_3D) window.CAFE_SIM_3D.syncWithGameState({ ...state, phase: "evening" }, D, optId);
-      if (opt.storyKey && S[opt.storyKey]) {
+      if (activeChars.length === 0) {
+        playStory(null, {
+          bg: "liveB1",
+          loc: "B1 · 晚场店休",
+          sub: "今晚票房 ¥0 · 进入④打烊后",
+          lines: [
+            {
+              speaker: "旁白",
+              sprites: ["luchen:normal"],
+              speaking: 0,
+              text: "地下舞台熄着灯，今晚没有排演。去右侧决定打烊后的宣发安排，准备迎接明天吧。"
+            }
+          ]
+        });
+      } else if (brokenNames.length) {
+        const loss = brokenNames.length * 2500;
+        playStory(null, {
+          bg: "liveB1",
+          loc: "⚠️ 状态亮红灯 · 临时收场",
+          sub: `票房 +¥${earned.toLocaleString()} ｜ 赔付买药 -¥${loss.toLocaleString()}`,
+          lines: [
+            {
+              speaker: "陆沉",
+              sprites: ["luchen:normal", "kohaku:normal"],
+              speaking: 0,
+              text: `演出刚落幕，${brokenNames.join("、")}扶着墙喘得直不起腰——硬撑过头了。\n“先别算账了，退掉后面几张加拍单，拿店里备用金去买退烧药和糖水。${brokenNames.join("、")}明天强制病休一天，谁劝都不准上岗。”\n（紧急退单与买药支出 ¥${loss.toLocaleString()}，次日已自动锁定病休）`
+            }
+          ]
+        });
+      } else if (opt.storyKey && S[opt.storyKey]) {
         playStory(opt.storyKey);
       } else {
         playStory(null, {
@@ -538,16 +657,16 @@
               speaker: "白石零音",
               sprites: ["reine:normal", "mahiru:normal"],
               speaking: 0,
-              text: `零音把麦克风插回支架，顺手拿毛巾擦了把汗。\n“唱完了，今晚门票房大概进了 ¥${earned}。九点半了，楼上准备收摊吧。”`
+              text: `零音把麦克风插回支架，顺手拿毛巾擦了把汗。\n“唱完了，今晚门票大概进了 ¥${earned}。九点半了，楼上准备收摊吧。”`
             }
           ]
         });
       }
     } else if (state.phase === "night") {
-      state.nextBuff = opt.buffNext || 1.3;
-      ["mahiru", "reine", "kohaku", "millie"].forEach((id) => {
+      state.nextBuff = typeof opt.buffNext === "number" ? opt.buffNext : 1.0;
+      STAFF_IDS.forEach((id) => {
         const c = D.characters[id];
-        c.stress = Math.max(0, c.stress + (opt.stressDelta || -15));
+        c.stress = Math.max(0, Math.min(100, c.stress + (opt.stressDelta || 0)));
         c.bond = Math.min(100, c.bond + 8);
       });
       applyStageView("l2d"); // Switch back to intimate Live2D / CG stage for late-night story & WeChat!
@@ -560,35 +679,162 @@
     renderAll();
   };
 
-  window.replyWeChat = function (cid, stressClear, replyText, herResp) {
+  window.replyWeChat = function (cid, stressClear) {
+    if (state.wxReplied) return;
     const ch = D.characters[cid];
     if (ch) {
-      ch.stress = Math.max(0, ch.stress - stressClear);
+      ch.stress = Math.max(0, ch.stress - (stressClear || 25));
       ch.bond = Math.min(100, ch.bond + 10);
     }
     state.wxReplied = true;
     applyStageView("l2d");
-    const wxStoryKey = cid === "mahiru" ? "wx_mahiru_reply" : "wx_reine_reply";
-    if (S[wxStoryKey]) {
-      playStory(wxStoryKey);
+    if (cid === "mahiru" && S.wx_mahiru_reply) {
+      playStory("wx_mahiru_reply");
+    } else if (cid === "reine" && S.wx_reine_reply) {
+      playStory("wx_reine_reply");
+    } else if (cid === "kohaku") {
+      playStory(null, {
+        bg: "rooftop3f",
+        loc: "微信私聊 · 陈琥珀",
+        sub: "琥珀压力 -25% · 羁绊 +10",
+        lines: [
+          {
+            speaker: "陆沉",
+            sprites: ["luchen:normal", "kohaku:shy"],
+            speaking: 0,
+            text: "“备菜放那儿别动，明天一早我去菜场搬。今晚早点睡，给外婆带汤的保温桶我已经刷好晾吧台上了。”"
+          },
+          {
+            speaker: "陈琥珀",
+            sprites: ["luchen:normal", "kohaku:shy"],
+            speaking: 1,
+            text: "手机很快震了一下，回过来一个摸鱼躺平的小猫表情包。\n“……老板，你怎么连保温桶放哪儿都记得啊。好，那我真关灯睡了。”"
+          }
+        ]
+      });
+    } else if (cid === "millie") {
+      playStory(null, {
+        bg: "rooftop3f",
+        loc: "微信私聊 · 苏千禧",
+        sub: "千禧压力 -25% · 羁绊 +10",
+        lines: [
+          {
+            speaker: "陆沉",
+            sprites: ["luchen:normal", "millie:happy"],
+            speaking: 0,
+            text: "“剪片软件关了吧，今晚这版已经够发了。吧台最里头给你留了盒冰牛奶，明天睡醒再说。”"
+          },
+          {
+            speaker: "苏千禧",
+            sprites: ["luchen:normal", "millie:happy"],
+            speaking: 1,
+            text: "过了两分钟，对话框冒出一行极简回复：\n“……收到。没熬夜，刚盖被子。冰牛奶谢谢老板。”"
+          }
+        ]
+      });
     }
     renderAll();
   };
 
+  function showFinaleScorecard() {
+    applyStageView("l2d");
+    const fansOk = state.fans >= 1000;
+    let rank = "A · 顺利守住 404";
+    let rankDesc = "四期房租全部按时缴清，跨年夜千人原创演出座无虚席。";
+    if (state.rentDefaults === 0 && fansOk && state.totalBreakdowns <= 2) {
+      rank = "S · 完美保店（全员健康跨年）";
+      rankDesc = "既按期交齐了累计 ¥86,000 房租、粉丝破千，又没把四个姑娘当消耗品压榨。";
+    } else if (state.rentDefaults === 0 && fansOk) {
+      rank = "A · 顺利保店";
+      rankDesc = "四期房租全数结清且千人场爆满，虽然中间几回差点熬过头，好在最后稳住了。";
+    } else if (state.rentDefaults <= 1) {
+      rank = "B · 惊险续命";
+      rankDesc = "中间经历过一次房租缺口或人气吃紧，靠陆沉临时垫付撑过了九十天之约。";
+    } else {
+      rank = "C · 勉强撑到跨年";
+      rankDesc = `九十天里累计出现 ${state.rentDefaults} 次房租违约缺口，账本红字累累，但至少没人散伙。`;
+    }
+
+    const summaryText =
+      `【90 天经营总评 · ${rank}】\n` +
+      `最终现金结余：¥${state.money.toLocaleString()} ｜ 粉丝数：${state.fans.toLocaleString()} / 1,000\n` +
+      `房租违约次数：${state.rentDefaults} 次 ｜ 过劳/高压病休：${state.totalBreakdowns} 人次\n\n` +
+      `${rankDesc}\n零点钟声快敲响了，去三楼露台选一位你想陪她跨年的姑娘吧。`;
+
+    playStory(null, {
+      bg: "rooftop3f",
+      cg: "finaleLive",
+      loc: "W12 · 跨年夜 90 天经营总评",
+      sub: `${rank} · 结余 ¥${state.money.toLocaleString()} · 粉丝 ${state.fans}`,
+      lines: [
+        {
+          speaker: "经营结算",
+          cg: "finaleLive",
+          text: summaryText,
+          choices: [
+            { label: "🌸 露台结局 · 林真昼《99 分与备用钥匙》", primary: true, action: () => window.triggerTrueEnd("mahiru") },
+            { label: "🎸 露台结局 · 白石零音《不加混响》", action: () => window.triggerTrueEnd("reine") },
+            { label: "🍊 露台结局 · 陈琥珀《剥好的橘子》", action: () => window.triggerTrueEnd("kohaku") },
+            { label: "🔌 露台结局 · 苏千禧《留给我的插座》", action: () => window.triggerTrueEnd("millie") },
+            { label: "🔄 再开一轮（回到 W1 试营业）", action: () => window.startGameMode("tutorial") }
+          ]
+        }
+      ]
+    });
+    renderAll();
+  }
+
   window.nextDay = function () {
     state.mode = "game";
     if (state.tutorialStep === 6) state.tutorialStep = 0; // Completed tutorial!
-    if (state.dayIdx < D.calendar.length - 1) {
-      state.dayIdx++;
-    } else {
-      state.dayIdx = 0;
+
+    const prevDay = curDay();
+    let rentNotice = "";
+    if (prevDay.payRent && !state.rentSettledToday) {
+      state.rentSettledToday = true;
+      state.money -= prevDay.rentGoal;
+      if (state.money < 0) {
+        state.rentDefaults++;
+        rentNotice = `【⚠️ 房租告急】昨晚实扣房租 ¥${prevDay.rentGoal.toLocaleString()}，资金缺口 ¥${Math.abs(state.money).toLocaleString()}（陆沉先自掏老本垫付记账，违约 +1，后续营收需尽快补齐）。`;
+      } else {
+        rentNotice = `【💳 房租已结清】昨晚按期扣缴 ¥${prevDay.rentGoal.toLocaleString()}，当前结余 ¥${state.money.toLocaleString()}。`;
+      }
     }
+    state.lastRentNotice = rentNotice;
+
+    // Completed the final W12 day -> show 90-day settlement & rooftop endings!
+    if (state.dayIdx >= D.calendar.length - 1) {
+      showFinaleScorecard();
+      return;
+    }
+
+    state.dayIdx++;
     state.phase = "roster";
     state.sideTab = "ops";
     state.wxReplied = false;
+    state.rentSettledToday = false;
+
+    // Overnight natural sleep recovery (-20% fatigue) + auto-reset onDuty except forcedRest
+    const sickToday = [];
+    STAFF_IDS.forEach((cid) => {
+      const c = D.characters[cid];
+      c.fatigue = Math.max(0, c.fatigue - 20);
+      if (c.forcedRest) {
+        c.onDuty = false;
+        sickToday.push(c.name);
+      } else {
+        c.onDuty = true;
+      }
+    });
+
     applyStageView("3d");
     renderAll();
     const d = curDay();
+    const extraNotes = [];
+    if (rentNotice) extraNotes.push(rentNotice);
+    if (sickToday.length) extraNotes.push(`【🩺 强制病休】${sickToday.join("、")} 昨夜过劳/高压亮红灯，今日自动锁定休养一天。`);
+    const prefix = extraNotes.length ? extraNotes.join("\n") + "\n\n" : "";
+
     playStory(null, {
       bg: "cafe1f",
       loc: d.weekLabel + " · " + d.title,
@@ -598,7 +844,7 @@
           speaker: "陈琥珀",
           sprites: ["kohaku:normal", "luchen:normal"],
           speaking: 0,
-          text: `“早啊老板！刚顺路买了豆浆油条放吧台了。今天是 ${d.title}，先看看谁要排休吧。”`
+          text: `${prefix}“早啊老板！刚顺路买了豆浆油条放吧台了。睡了一觉大家体力缓回来了些，今天是 ${d.title}，先看看谁要排休吧。”`
         }
       ]
     });
@@ -610,12 +856,31 @@
     state.dayIdx = idx;
     state.phase = "roster";
     state.sideTab = "ops";
+    state.wxReplied = false;
+    state.rentSettledToday = false;
+    STAFF_IDS.forEach((cid) => {
+      const c = D.characters[cid];
+      c.forcedRest = false;
+      c.onDuty = true;
+    });
     renderAll();
     const d = curDay();
     if (d.specialId && S[d.specialId]) {
       playStory(d.specialId);
     } else {
-      window.nextDay();
+      playStory(null, {
+        bg: "cafe1f",
+        loc: d.weekLabel + " · " + d.title,
+        sub: d.shortHint || d.specialHint,
+        lines: [
+          {
+            speaker: "陈琥珀",
+            sprites: ["kohaku:normal", "luchen:normal"],
+            speaking: 0,
+            text: `“已经跳到 ${d.weekLabel} · ${d.title}。先确认今天的排班名单吧。”`
+          }
+        ]
+      });
     }
   };
 
@@ -652,8 +917,22 @@
     const d = curDay();
     document.getElementById("hud-day").textContent =
       state.mode === "prologue" ? "序章 · 10/06" : d.weekLabel;
-    document.getElementById("hud-money").textContent = "¥" + state.money.toLocaleString();
-    document.getElementById("hud-rent").textContent = "¥" + d.rentGoal.toLocaleString();
+    const moneyEl = document.getElementById("hud-money");
+    moneyEl.textContent =
+      (state.money < 0 ? "-¥" : "¥") + Math.abs(state.money).toLocaleString();
+    const moneyChip = moneyEl.closest(".stat-chip");
+    if (moneyChip) {
+      moneyChip.classList.toggle("debt", state.money < 0);
+      moneyChip.classList.toggle("tight", state.money >= 0 && d.payRent && state.money < d.rentGoal);
+    }
+
+    const rentEl = document.getElementById("hud-rent");
+    rentEl.textContent = (d.payRent ? "今日扣 ¥" : "下期 ¥") + d.rentGoal.toLocaleString();
+    const rentChip = rentEl.closest(".stat-chip");
+    if (rentChip) {
+      rentChip.classList.toggle("rent-due", !!d.payRent && state.mode === "game");
+    }
+
     document.getElementById("hud-fans").textContent = state.fans.toLocaleString();
 
     const phases = [
@@ -739,15 +1018,24 @@
 
   function renderOpsTab(body, d) {
     const tutBanner = renderTutorialBanner();
+    const activeCount = STAFF_IDS.filter((cid) => D.characters[cid].onDuty).length;
+    const effPct = Math.round((STAFF_MULT[activeCount] || 0) * 100);
 
-    const charHtml = ["mahiru", "reine", "kohaku", "millie"]
-      .map((cid) => {
-        const c = D.characters[cid];
-        const highStress = c.stress >= 60 || c.fatigue >= 60;
-        const highlightCard = state.tutorialStep === 1 && cid === "mahiru" ? "tut-highlight" : "";
-        const shortRole = (c.tag.split("·")[1] || c.tag).trim();
-        const charDetail = `${c.styleDesc}\n\n• 美食 ${c.food} ｜ 饭撒 ${c.charm}\n• 唱跳 ${c.stage} ｜ 社媒 ${c.social}\n• 羁绊 ${c.bond}%（休假可当日一键清零疲劳与压力）`;
-        return `
+    const charHtml = STAFF_IDS.map((cid) => {
+      const c = D.characters[cid];
+      const highStress = c.stress >= 60 || c.fatigue >= 60;
+      const debuffTags = [];
+      if (c.forcedRest) debuffTags.push(`<span class="chip pink">🩺 病休锁定</span>`);
+      else {
+        if (c.fatigue >= 80) debuffTags.push(`<span class="chip blue">过劳 ×0.65</span>`);
+        if (c.stress >= 80) debuffTags.push(`<span class="chip pink">高压 ×0.60</span>`);
+      }
+      const highlightCard = state.tutorialStep === 1 && cid === "mahiru" ? "tut-highlight" : "";
+      const shortRole = (c.tag.split("·")[1] || c.tag).trim();
+      const charDetail = `${c.styleDesc}\n\n• 美食 ${c.food} ｜ 饭撒 ${c.charm}\n• 唱跳 ${c.stage} ｜ 社媒 ${c.social}\n• 羁绊 ${c.bond}%（休假清零双状态；睡前自动回体 20%；状态≥80%降效，≥90%/95%次日强制病休并赔付 ¥2,500）`;
+      const dutyBtnLabel = c.forcedRest ? "🩺 病休" : c.onDuty ? "出勤" : "★休假";
+      const dutyBtnClass = c.forcedRest ? "sick" : c.onDuty ? "work" : "rest";
+      return `
         <div class="char-card ${!c.onDuty ? "resting" : highStress ? "warn" : ""} ${highlightCard}">
           <img class="char-avatar" src="${c.avatar}" alt="${c.name}">
           <div class="char-meta">
@@ -757,18 +1045,18 @@
                 <span class="char-role">${shortRole}</span>
                 ${infoTip(c.name + " · " + shortRole, charDetail)}
               </span>
-              <button class="duty-btn ${c.onDuty ? "work" : "rest"}" onclick="toggleDuty('${cid}')">
-                ${c.onDuty ? "出勤" : "★休假"}
+              <button class="duty-btn ${dutyBtnClass}" onclick="toggleDuty('${cid}')" ${c.forcedRest ? "disabled" : ""}>
+                ${dutyBtnLabel}
               </button>
             </div>
             <div class="bars-row">
               <div class="mini-bar">
                 🔵 疲劳 ${c.fatigue}%
-                <div class="track"><div class="fill" style="width:${c.fatigue}%;background:#70b5ff"></div></div>
+                <div class="track"><div class="fill" style="width:${c.fatigue}%;background:${c.fatigue >= 80 ? "#ff4d6a" : "#70b5ff"}"></div></div>
               </div>
               <div class="mini-bar">
                 🌸 压力 ${c.stress}%
-                <div class="track"><div class="fill" style="width:${c.stress}%;background:${c.stress >= 60 ? "#ff4d6a" : "#ff5f91"}"></div></div>
+                <div class="track"><div class="fill" style="width:${c.stress}%;background:${c.stress >= 80 ? "#ff4d6a" : c.stress >= 60 ? "#ff7a59" : "#ff5f91"}"></div></div>
               </div>
             </div>
             <div class="skill-pills">
@@ -776,28 +1064,31 @@
               <span class="skill-pill">饭撒 <em>${c.charm}</em></span>
               <span class="skill-pill">唱跳 <em>${c.stage}</em></span>
               <span class="skill-pill">社媒 <em>${c.social}</em></span>
+              ${debuffTags.join("")}
             </div>
           </div>
         </div>`;
-      })
-      .join("");
+    }).join("");
 
     let actionBox = "";
     if (state.phase === "roster") {
       const btnHighlight = state.tutorialStep === 1 ? "tut-highlight" : "";
-      const rosterTip = "早会可以点任意店员右上角设为【★休假】，休假当天疲劳与压力全部清零。\n\n真昼今天压力偏高，可以先放假，或者晚上留店陪她聊聊。";
+      const rosterTip =
+        "早会可点店员右上角设为【★休假】，休假当天双状态清零，次日默认自动恢复出勤。\n\n• 客容人手系数：4人 108% / 3人 98% / 2人 82% / 1人 55% / 0人 停业(0%)\n• 状态≥80% 效率折损；晚场结束压力≥90%或疲劳≥95%次日强制病休并扣 ¥2,500 退单/医药费。";
+      const capTone = activeCount >= 3 ? "green" : activeCount === 2 ? "gold" : "pink";
+      const capText = activeCount === 0 ? "全休停业 0%" : `出勤 ${activeCount}/4 · 客容 ${effPct}%`;
       actionBox = `
         <div class="op-box">
           <div class="op-title">
-            <span class="op-title-left">0. 今日排班 ${infoTip("排班说明", rosterTip)}</span>
-            <span class="chip green">休假双清零</span>
+            <span class="op-title-left">0. 今日排班 ${infoTip("排班与客容说明", rosterTip)}</span>
+            <span class="chip ${capTone}">${capText}</span>
           </div>
-          <div class="day-event-bar">
+          <div class="day-event-bar ${d.payRent ? "rent-alert" : ""}">
             <span>${d.shortHint || d.title}</span>
             ${infoTip(d.weekLabel + " · 今日日程", d.specialHint)}
           </div>
           <button id="btn-confirm-roster" class="op-btn special ${btnHighlight}" style="width:100%;text-align:center" onclick="confirmRoster()">
-            <b>▶ 确认出勤名单 · 开始营业</b>
+            <b>▶ 确认出勤名单 · ${activeCount === 0 ? "今日店休" : "开始营业"}</b>
           </button>
         </div>`;
     } else {
@@ -811,15 +1102,15 @@
         },
         afternoon: {
           title: "② 下午营业 (14:00)",
-          tip: "午市赚钱主力：1F 点餐看美食力（稳、不涨压力），2F 拍切看饭撒力（来钱快但容易攒压力）。"
+          tip: "午市赚钱主力：1F 点餐看美食力（稳健、压力 +4%），2F 拍切看饭撒力（来钱快但压力 +34%）。"
         },
         evening: {
           title: "③ 晚间演出 (19:00)",
-          tip: "B1 地下舞台：按唱跳力结算票房和粉丝，全员乐队场能顺带消掉白天的闷气。"
+          tip: "B1 地下舞台：按唱跳力结算票房和粉丝。全员乐队场高产但耗体 24%；状态吃紧时建议切不插电慢歌夜。"
         },
         night: {
           title: "④ 打烊后 (22:00)",
-          tip: "发图文或切片给明天引流 +35%～45%；选金色 ★ 留店剧情可直接清零压力并看全屏 CG。"
+          tip: "宣发与减压二选一：发小红书次日 +28%（微减压）；熬夜剪片次日 +40%（压力 +8%）；留店 CG 大降 45% 压力但次日无流量加成。"
         }
       };
       const meta = phaseMeta[state.phase] || { title: "经营决策", tip: "" };
@@ -828,7 +1119,7 @@
         <div class="op-box ${listHighlight}">
           <div class="op-title">
             <span class="op-title-left">${meta.title} ${infoTip(meta.title, meta.tip)}</span>
-            ${state.nextBuff > 1 ? `<span class="chip gold">客流 ×${state.nextBuff.toFixed(2)}</span>` : ""}
+            ${state.nextBuff > 1 ? `<span class="chip gold">客流 ×${state.nextBuff.toFixed(2)}</span>` : `<span class="chip blue">客容 ${effPct}%</span>`}
           </div>
           <div class="op-list">
             ${opts
@@ -847,7 +1138,8 @@
         </div>`;
     }
 
-    const staffTip = "点击右上角【出勤 / ★休假】仅在 Step 0 排班阶段可切换。\n• 🔵 疲劳：干活与唱跳累积\n• 🌸 压力：2F 拍切假笑营业累积\n• 四维技能决定对应时段收益与演出评分";
+    const staffTip =
+      "点击右上角【出勤 / ★休假】仅在 Step 0 排班阶段可切换。\n• 🔵 疲劳：干活与唱跳累积，每晚睡觉自动回体 20%\n• 🌸 压力：拍切与熬夜剪片累积\n• 状态 ≥80% 效率折损；≥90%(压)/95%(劳) 次日强制病休并扣 ¥2,500";
     body.innerHTML =
       tutBanner +
       actionBox +
@@ -856,9 +1148,55 @@
   }
 
   function renderPhoneTab(body) {
+    const d = curDay();
     const tutBanner = renderTutorialBanner();
     const wxHighlight = state.tutorialStep === 6 && !state.wxReplied ? "tut-highlight" : "";
     const sleepHighlight = state.tutorialStep === 6 && state.wxReplied ? "tut-highlight" : "";
+
+    const wxTemplates = {
+      mahiru: {
+        nick: "真昼🍓",
+        time: "01:15",
+        msg: "刚才有客人说我画的歪嘴猫不如隔壁圆……明天拍切换别人顶吧。",
+        btn: "▶ 回复真昼：把歪嘴猫裱起来",
+        preview: "“他眼光不行。你画的那张歪嘴猫我拿相框装起来挂收银台后头了，只看不卖。”"
+      },
+      reine: {
+        nick: "零音🎸",
+        time: "01:22",
+        msg: "刚才在楼梯口摸黑找糖罐撞了脚趾，明天嗓子要是哑了别扣我排班。",
+        btn: "▶ 回复零音：顺路送热可可",
+        preview: "“别摸黑找糖罐了，刚煮了杯热可可，十分钟后挂你门把手上。”"
+      },
+      kohaku: {
+        nick: "琥珀🍊",
+        time: "00:52",
+        msg: "明天蛋包饭的酱料我再熬一锅吧，总怕午市高峰不够卖……",
+        btn: "▶ 回复琥珀：备菜明天我来搬",
+        preview: "“备菜放那儿别动，明天一早我去菜场搬。今晚早点睡，保温桶我刷好了。”"
+      },
+      millie: {
+        nick: "千禧🕹️",
+        time: "01:40",
+        msg: "刚剪的切片播放卡在五百了，是不是我封面字放太大了，我重剪一版……",
+        btn: "▶ 回复千禧：关电脑喝冰牛奶",
+        preview: "“剪片软件关了吧，今晚这版已经够发了。吧台里头留了冰牛奶，明早再说。”"
+      }
+    };
+
+    // Sort staff by stress descending so the most stressed member reaches out first
+    const ranked = STAFF_IDS.slice().sort((a, b) => D.characters[b].stress - D.characters[a].stress);
+    const primaryId = ranked[0];
+    const secondaryId = ranked[1];
+    const pMsg = wxTemplates[primaryId];
+    const sMsg = wxTemplates[secondaryId];
+
+    const sleepLabel =
+      state.dayIdx >= D.calendar.length - 1
+        ? `🌙 关灯结算 · 实扣尾期房租 ¥${d.rentGoal.toLocaleString()} 并进入跨年总评`
+        : d.payRent
+        ? `🌙 关灯睡觉 · 实扣房租 ¥${d.rentGoal.toLocaleString()} 并进入次日`
+        : `🌙 关灯睡觉 · 进入次日${state.tutorialStep === 6 ? "（完成教学）" : ""}`;
 
     body.innerHTML = `
       ${tutBanner}
@@ -878,31 +1216,31 @@
 
       <div id="wx-reply-box" class="phone-card ${wxHighlight}">
         <div class="op-title">
-          <span class="op-title-left">💬 微信私聊 ${infoTip("睡前回复", "压力大的店员半夜常发消息又秒撤回。顺着聊一句能减 35% 压力并涨羁绊。")}</span>
-          <span class="chip green">回复减压 -35%</span>
+          <span class="op-title-left">💬 微信私聊 ${infoTip("睡前回复", "每晚压力最高的两位店员会发来私聊，只能挑一位顺着安抚（-25% 压力并涨羁绊）。")}</span>
+          <span class="chip ${state.wxReplied ? "blue" : "green"}">${state.wxReplied ? "今晚已回复" : "减压 -25%"}</span>
         </div>
-        <div class="wx-bubble recall">“真昼🍓” 撤回了一条消息 (01:15)</div>
-        <div class="wx-bubble"><b>真昼🍓：</b>刚才有客人说我画的歪嘴猫不如隔壁圆……明天拍切换别人顶吧。</div>
+        <div class="wx-bubble recall">“${pMsg.nick}” 撤回了一条消息 (${pMsg.time})</div>
+        <div class="wx-bubble"><b>${pMsg.nick}：</b>${pMsg.msg}</div>
         <div class="op-list" style="margin-top:8px">
-          <button class="op-btn special" onclick="replyWeChat('mahiru', 35, '他眼光不行。你画的那张歪嘴猫我拿相框装起来挂收银台后头了，只看不卖。', '')">
+          <button class="op-btn special" onclick="replyWeChat('${primaryId}', 25)" ${state.wxReplied ? "disabled" : ""}>
             <div class="op-btn-row">
-              <b>▶ 回复真昼：把歪嘴猫裱起来</b>
-              ${infoTip("回复预览", "“他眼光不行。你画的那张歪嘴猫我拿相框装起来挂收银台后头了，只看不卖。”")}
+              <b>${pMsg.btn}</b>
+              ${infoTip("回复预览", pMsg.preview)}
             </div>
-            <div class="op-chips"><span class="chip green">真昼压力 -35%</span><span class="chip pink">羁绊 +10</span></div>
+            <div class="op-chips"><span class="chip green">${D.characters[primaryId].name}压力 -25%</span><span class="chip pink">羁绊 +10</span></div>
           </button>
-          <button class="op-btn" onclick="replyWeChat('reine', 35, '别摸黑找糖罐了，刚煮了杯热可可，十分钟后挂你门把手上。', '')">
+          <button class="op-btn" onclick="replyWeChat('${secondaryId}', 25)" ${state.wxReplied ? "disabled" : ""}>
             <div class="op-btn-row">
-              <b>▶ 回复零音：顺路送热可可</b>
-              ${infoTip("回复预览", "“别摸黑找糖罐了，刚煮了杯热可可，十分钟后挂你门把手上。”")}
+              <b>${sMsg.btn}</b>
+              ${infoTip("回复预览", sMsg.preview)}
             </div>
-            <div class="op-chips"><span class="chip green">零音压力 -35%</span><span class="chip pink">羁绊 +10</span></div>
+            <div class="op-chips"><span class="chip green">${D.characters[secondaryId].name}压力 -25%</span><span class="chip pink">羁绊 +10</span></div>
           </button>
         </div>
       </div>
 
       <button class="op-btn special ${sleepHighlight}" style="text-align:center;padding:11px" onclick="nextDay()">
-        <b>🌙 关灯睡觉 · 进入次日 ${state.tutorialStep === 6 ? "（完成教学）" : ""}</b>
+        <b>${sleepLabel}</b>
       </button>`;
   }
 

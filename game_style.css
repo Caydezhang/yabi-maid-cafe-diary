@@ -151,6 +151,11 @@ html, body {
 }
 .stat-chip b { color: var(--gold); font-size: clamp(13.5px, 0.95vw, 15.5px); }
 .stat-chip.rent b { color: var(--pink); }
+.stat-chip.rent-due { border-color: var(--pink); background: rgba(255, 95, 145, 0.14); }
+.stat-chip.debt { border-color: var(--red); background: rgba(255, 77, 106, 0.16); }
+.stat-chip.debt b { color: var(--red); }
+.stat-chip.tight { border-color: var(--gold); }
+.stat-chip.tight b { color: #ff9c66; }
 .hud-btn {
   background: var(--well); color: var(--text); border: 1px solid var(--line);
   padding: 5px 10px; border-radius: 7px; cursor: pointer; font-size: clamp(11.5px, 0.82vw, 13px);
@@ -503,6 +508,7 @@ html, body {
 }
 .duty-btn.work { background: rgba(112, 181, 255, 0.16); color: var(--blue); border-color: var(--blue); }
 .duty-btn.rest { background: rgba(127, 224, 163, 0.2); color: var(--green); border-color: var(--green); }
+.duty-btn.sick { background: rgba(255, 77, 106, 0.22); color: #ff8aa0; border-color: var(--red); cursor: not-allowed; opacity: 0.92; }
 
 .bars-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; }
 .mini-bar { font-size: 12px; color: var(--dim); }
@@ -537,13 +543,18 @@ html, body {
   border-radius: 7px; padding: 7px 10px; margin-bottom: 10px;
   font-size: 13px; color: #f6e4b2; font-weight: 600;
 }
+.day-event-bar.rent-alert {
+  background: rgba(255, 95, 145, 0.14); border-color: rgba(255, 95, 145, 0.55);
+  color: #ffc2d4;
+}
 .op-list { display: flex; flex-direction: column; gap: 8px; }
 .op-btn {
   text-align: left; background: var(--well); border: 1px solid var(--line);
   border-radius: 9px; padding: 10px 12px; cursor: pointer; color: var(--text);
   transition: all 0.15s; font-family: inherit;
 }
-.op-btn:hover { border-color: var(--pink); transform: translateX(2px); }
+.op-btn:hover:not(:disabled) { border-color: var(--pink); transform: translateX(2px); }
+.op-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .op-btn.special {
   background: linear-gradient(90deg, rgba(233, 199, 109, 0.16), rgba(255, 95, 145, 0.12));
   border-color: var(--gold);
